@@ -1,105 +1,87 @@
 'use client';
 
 import type React from 'react';
-import { useMemo } from 'react';
+import { memo, useMemo } from 'react';
+
+import { addDays, getLifeStats, WEEKS_PER_YEAR } from '../utils/life';
 
 interface LifeGridProps {
   birthDate: Date;
   lifeExpectancy?: number;
 }
 
+interface WeekCell {
+  week: number;
+  lived: boolean;
+  dateRange: string;
+}
+
+interface YearCard {
+  year: number;
+  actualYear: number;
+  isCurrentYear: boolean;
+  weeks: WeekCell[];
+}
+
+const DAYS_PER_WEEK = 7;
+
+const dateFormatter = new Intl.DateTimeFormat(undefined, {
+  year: 'numeric',
+  month: 'short',
+  day: 'numeric',
+});
+
+const formatDate = (date: Date): string => dateFormatter.format(date);
+
 const LifeGrid: React.FC<LifeGridProps> = ({
   birthDate,
   lifeExpectancy = 80,
 }) => {
-  // Calculate weeks lived and remaining
-  const calculateWeeks = () => {
+  const { weeksLived, weeksRemaining, currentYear } = useMemo(
+    () => getLifeStats(birthDate, lifeExpectancy),
+    [birthDate, lifeExpectancy],
+  );
+
+  const years = useMemo<YearCard[]>(() => {
     const today = new Date();
-    const millisecondsPerWeek = 7 * 24 * 60 * 60 * 1000;
+    const cards: YearCard[] = [];
 
-    const weeksLived = Math.floor(
-      (today.getTime() - birthDate.getTime()) / millisecondsPerWeek,
-    );
-    const weeksRemaining = Math.max(0, lifeExpectancy * 52 - weeksLived);
+    for (let yearIndex = 0; yearIndex < lifeExpectancy; yearIndex++) {
+      const cardStart = addDays(
+        birthDate,
+        yearIndex * WEEKS_PER_YEAR * DAYS_PER_WEEK,
+      );
+      const cardEnd = addDays(
+        cardStart,
+        (WEEKS_PER_YEAR - 1) * DAYS_PER_WEEK,
+      );
 
-    return { weeksLived, weeksRemaining, currentYear: today.getFullYear() };
-  };
+      const weeks: WeekCell[] = [];
+      let weekStart = new Date(cardStart);
 
-  // Format date range for a specific week
-  const getWeekDateRange = (weekIndex: number): string => {
-    // Calculate the start date of this week (birthDate + weekIndex weeks)
-    const weekStartDate = new Date(birthDate.getTime());
-    weekStartDate.setDate(birthDate.getDate() + weekIndex * 7);
+      for (let week = 0; week < WEEKS_PER_YEAR; week++) {
+        const currentWeek = yearIndex * WEEKS_PER_YEAR + week;
+        const weekEnd = addDays(weekStart, DAYS_PER_WEEK - 1);
 
-    // Calculate the end date (start date + 6 days)
-    const weekEndDate = new Date(weekStartDate.getTime());
-    weekEndDate.setDate(weekStartDate.getDate() + 6);
+        weeks.push({
+          week: currentWeek,
+          lived: currentWeek < weeksLived,
+          dateRange: `${formatDate(weekStart)} - ${formatDate(weekEnd)}`,
+        });
 
-    // Format dates
-    const formatDate = (date: Date): string => {
-      return date.toLocaleDateString(undefined, {
-        year: 'numeric',
-        month: 'short',
-        day: 'numeric',
-      });
-    };
-
-    return `${formatDate(weekStartDate)} - ${formatDate(weekEndDate)}`;
-  };
-
-  const generateWeeksGrid = () => {
-    const { weeksLived } = calculateWeeks();
-    const totalWeeks = lifeExpectancy * 52;
-
-    const grid = [];
-    for (let year = 0; year < lifeExpectancy; year++) {
-      const actualYear = birthDate.getFullYear() + year;
-      const isCurrentYear = actualYear === new Date().getFullYear();
-
-      const yearData = {
-        year: year + 1,
-        actualYear,
-        isCurrentYear,
-        weeks: [],
-      } as {
-        year: number;
-        actualYear: number;
-        isCurrentYear: boolean;
-        weeks: { week: number; color: string; dateRange: string }[];
-      };
-
-      for (let week = 0; week < 52; week++) {
-        const currentWeek = year * 52 + week;
-
-        if (currentWeek >= totalWeeks) {
-          yearData.weeks.push({
-            week: currentWeek,
-            color: 'transparent',
-            dateRange: '',
-          });
-        } else {
-          const bgColor =
-            currentWeek < weeksLived
-              ? 'var(--weekLived)'
-              : 'var(--weekRemaining)';
-          const dateRange = getWeekDateRange(currentWeek);
-
-          yearData.weeks.push({
-            week: currentWeek,
-            color: bgColor,
-            dateRange: dateRange,
-          });
-        }
+        weekStart = addDays(weekStart, DAYS_PER_WEEK);
       }
 
-      grid.push(yearData);
+      cards.push({
+        year: yearIndex + 1,
+        actualYear: birthDate.getFullYear() + yearIndex,
+        isCurrentYear: today >= cardStart && today <= cardEnd,
+        weeks,
+      });
     }
 
-    return grid;
-  };
-
-  const weeksGrid = useMemo(generateWeeksGrid, [birthDate, lifeExpectancy]);
-  const { weeksLived, weeksRemaining, currentYear } = calculateWeeks();
+    return cards;
+  }, [birthDate, lifeExpectancy, weeksLived]);
 
   return (
     <div className="w-full max-w-full mx-auto bg-card text-card-foreground rounded-lg shadow-lg px-6">
@@ -123,7 +105,7 @@ const LifeGrid: React.FC<LifeGridProps> = ({
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 gap-3 p-2">
-          {weeksGrid.map((yearData) => (
+          {years.map((yearData) => (
             <div
               key={yearData.year}
               className={`border rounded-lg p-3 flex flex-col items-center bg-card overflow-hidden ${
@@ -151,12 +133,13 @@ const LifeGrid: React.FC<LifeGridProps> = ({
                 {yearData.weeks.map((weekData) => (
                   <div
                     key={weekData.week}
-                    style={{
-                      width: '12px',
-                      height: '12px',
-                      backgroundColor: weekData.color,
-                      border: '1px solid var(--background)',
-                    }}
+                    role="img"
+                    aria-label={`Week ${weekData.week + 1}, ${
+                      weekData.lived ? 'lived' : 'remaining'
+                    } (${weekData.dateRange})`}
+                    className={`h-3 w-3 border border-background ${
+                      weekData.lived ? 'bg-weekLived' : 'bg-weekRemaining'
+                    }`}
                     title={`Week ${weekData.week + 1} (${weekData.dateRange})`}
                     data-week={weekData.week + 1}
                     data-date-range={weekData.dateRange}
@@ -167,13 +150,21 @@ const LifeGrid: React.FC<LifeGridProps> = ({
           ))}
         </div>
 
-        <div className="text-xs text-muted-foreground text-center px-2 pb-2">
-          Each box represents one week of your life (based on {lifeExpectancy}
-          -year expectancy)
+        <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-xs text-muted-foreground px-2 pb-2">
+          <span className="flex items-center gap-1">
+            <span className="h-3 w-3 rounded-sm bg-weekLived" /> Lived
+          </span>
+          <span className="flex items-center gap-1">
+            <span className="h-3 w-3 rounded-sm bg-weekRemaining" /> Remaining
+          </span>
+          <span>
+            Each box represents one week of your life (based on{' '}
+            {lifeExpectancy}-year expectancy)
+          </span>
         </div>
       </div>
     </div>
   );
 };
 
-export default LifeGrid;
+export default memo(LifeGrid);

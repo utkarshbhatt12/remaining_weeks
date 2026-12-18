@@ -30,6 +30,19 @@ const AddSiteModal: React.FC<AddSiteModalProps> = ({
     }
   }, [isOpen]);
 
+  useEffect(() => {
+    if (!isOpen) return;
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        onClose();
+      }
+    };
+
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, onClose]);
+
   const validateUrl = (url: string): boolean => {
     // Check if URL is empty
     if (!url.trim()) {
@@ -108,7 +121,7 @@ const AddSiteModal: React.FC<AddSiteModalProps> = ({
       // Use the URL hostname as title if not provided
       const title = newSiteTitle.trim() || urlObj.hostname;
 
-      onAddSite({ url, title, isCustom: true });
+      onAddSite({ url, title });
       onClose();
     } catch {
       setUrlError('Invalid URL format. Please check your input.');
@@ -119,13 +132,22 @@ const AddSiteModal: React.FC<AddSiteModalProps> = ({
 
   return (
     <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
-      <div className="bg-card rounded-lg shadow-lg max-w-md w-full text-card-foreground">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="add-site-modal-title"
+        className="bg-card rounded-lg shadow-lg max-w-md w-full text-card-foreground"
+      >
         <div className="flex justify-between items-center p-4 border-b border-border">
-          <h2 className="text-lg font-bold flex items-center">
+          <h2
+            id="add-site-modal-title"
+            className="text-lg font-bold flex items-center"
+          >
             <Plus size={18} className="mr-2" /> Add New Site
           </h2>
           <button
             onClick={onClose}
+            aria-label="Close add site dialog"
             className="text-muted-foreground hover:text-foreground"
           >
             <X size={20} />
@@ -154,7 +176,11 @@ const AddSiteModal: React.FC<AddSiteModalProps> = ({
             />
           </div>
 
-          {urlError && <p className="text-red-500 text-sm mt-1">{urlError}</p>}
+          {urlError && (
+            <p role="alert" className="text-red-500 text-sm mt-1">
+              {urlError}
+            </p>
+          )}
 
           <div>
             <label
@@ -176,7 +202,9 @@ const AddSiteModal: React.FC<AddSiteModalProps> = ({
               maxLength={50}
             />
             {titleError && (
-              <p className="text-red-500 text-sm mt-1">{titleError}</p>
+              <p role="alert" className="text-red-500 text-sm mt-1">
+                {titleError}
+              </p>
             )}
           </div>
 

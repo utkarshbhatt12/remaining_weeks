@@ -15,7 +15,7 @@ if (prefersDarkMode) {
 }
 
 // Wait for DOM to be fully loaded
-document.addEventListener('DOMContentLoaded', () => {
+const renderApp = () => {
   const root = document.getElementById('root');
 
   if (root) {
@@ -27,4 +27,10 @@ document.addEventListener('DOMContentLoaded', () => {
   } else {
     console.error('Root element not found');
   }
-});
+};
+
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', renderApp);
+} else {
+  renderApp();
+}

@@ -5,6 +5,7 @@ import type React from 'react';
 import { useEffect, useState } from 'react';
 
 import ThemeSelector from './ThemeSelector';
+import { toDateInputValue } from '../utils/life';
 
 interface SettingsModalProps {
   isOpen: boolean;
@@ -25,7 +26,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
 }) => {
   const [name, setName] = useState(initialName);
   const [birthDate, setBirthDate] = useState(
-    initialBirthDate.toISOString().split('T')[0],
+    toDateInputValue(initialBirthDate),
   );
   const [lifeExpectancy, setLifeExpectancy] = useState(
     initialLifeExpectancy.toString(),
@@ -39,20 +40,28 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
     // Reset form when modal opens
     if (isOpen) {
       setName(initialName);
-      setBirthDate(initialBirthDate.toISOString().split('T')[0]);
+      setBirthDate(toDateInputValue(initialBirthDate));
       setLifeExpectancy(initialLifeExpectancy.toString());
       setError('');
       setActiveTab('general');
     }
   }, [isOpen, initialName, initialBirthDate, initialLifeExpectancy]);
 
+  useEffect(() => {
+    if (!isOpen) return;
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        onClose();
+      }
+    };
+
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, onClose]);
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-
-    if (!name.trim()) {
-      setError('Please enter your name');
-      return;
-    }
 
     if (!birthDate) {
       setError('Please enter your birth date');
@@ -86,11 +95,19 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
 
   return (
     <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
-      <div className="bg-card rounded-lg shadow-lg max-w-md w-full text-card-foreground">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="settings-modal-title"
+        className="bg-card rounded-lg shadow-lg max-w-md w-full max-h-[calc(100vh-2rem)] overflow-y-auto text-card-foreground"
+      >
         <div className="flex justify-between items-center p-4 border-b border-border">
-          <h2 className="text-xl font-bold">Settings</h2>
+          <h2 id="settings-modal-title" className="text-xl font-bold">
+            Settings
+          </h2>
           <button
             onClick={onClose}
+            aria-label="Close settings"
             className="text-muted-foreground hover:text-foreground"
           >
             <X size={24} />
@@ -104,7 +121,10 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                 ? 'border-b-2 border-primary text-primary'
                 : 'text-muted-foreground hover:text-foreground'
             }`}
-            onClick={() => setActiveTab('general')}
+            onClick={() => {
+              setActiveTab('general');
+              setError('');
+            }}
           >
             General
           </button>
@@ -114,7 +134,10 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                 ? 'border-b-2 border-primary text-primary'
                 : 'text-muted-foreground hover:text-foreground'
             }`}
-            onClick={() => setActiveTab('appearance')}
+            onClick={() => {
+              setActiveTab('appearance');
+              setError('');
+            }}
           >
             <Palette size={16} className="mr-1" /> Appearance
           </button>
@@ -128,7 +151,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                   htmlFor="name"
                   className="block text-sm font-medium mb-1"
                 >
-                  Your Name
+                  Your Name (optional)
                 </label>
                 <input
                   type="text"
@@ -140,6 +163,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                   }}
                   className="w-full px-4 py-2 rounded-md border border-border bg-background text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
                   placeholder="Enter your name"
+                  autoFocus
                 />
               </div>
 
@@ -159,7 +183,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                     setError('');
                   }}
                   className="w-full px-4 py-2 rounded-md border border-border bg-background text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
-                  max={new Date().toISOString().split('T')[0]}
+                  max={toDateInputValue(new Date())}
                 />
               </div>
 
@@ -185,7 +209,11 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                 />
               </div>
 
-              {error && <p className="text-red-500 text-sm">{error}</p>}
+              {error && (
+                <p role="alert" className="text-red-500 text-sm">
+                  {error}
+                </p>
+              )}
 
               <div className="flex justify-end space-x-2 pt-2">
                 <button

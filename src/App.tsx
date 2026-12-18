@@ -1,7 +1,7 @@
 'use client';
 
 import { Edit, Settings } from 'lucide-react';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 
 import BirthdateForm from './components/BirthdateForm';
 import LifeGrid from './components/LifeGrid';
@@ -9,6 +9,10 @@ import PinnedSites from './components/PinnedSites';
 import SettingsModal from './components/SettingsModal';
 import { ThemeProvider } from './components/ThemeProvider';
 import { Site } from './types';
+import { getLifeStats } from './utils/life';
+import { storageGet, storageSet } from './utils/storage';
+
+const MAX_TOP_SITES = 8;
 
 export default function App() {
   const [birthdate, setBirthdate] = useState<Date | null>(null);
@@ -16,74 +20,77 @@ export default function App() {
   const [lifeExpectancy, setLifeExpectancy] = useState<number>(80);
   const [chromeSites, setChromeSites] = useState<Site[]>([]);
   const [customSites, setCustomSites] = useState<Site[]>([]);
+  const [hiddenTopSites, setHiddenTopSites] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [editingSites, setEditingSites] = useState(false);
-  const [weeksRemaining, setWeeksRemaining] = useState<number>(0);
 
   const allSites = [...chromeSites, ...customSites];
 
-  useEffect(() => {
-    if (!birthdate) {
-      return;
-    }
-
-    const today = new Date();
-    const millisecondsPerWeek = 7 * 24 * 60 * 60 * 1000;
-    const weeksLived = Math.floor(
-      (today.getTime() - birthdate.getTime()) / millisecondsPerWeek,
-    );
-    const remaining = Math.max(0, lifeExpectancy * 52 - weeksLived);
-
-    setWeeksRemaining(remaining);
+  const weeksRemaining = useMemo(() => {
+    if (!birthdate) return 0;
+    return getLifeStats(birthdate, lifeExpectancy).weeksRemaining;
   }, [birthdate, lifeExpectancy]);
 
   useEffect(() => {
-    try {
-      window.chrome.storage.sync.get(
-        ['birthdate', 'name', 'customSites', 'lifeExpectancy'],
-        (result) => {
-          if (result.birthdate) {
-            setBirthdate(new Date(result.birthdate));
-          }
-          if (result.name) {
-            setName(result.name);
-          }
-          if (result.customSites) {
-            setCustomSites(result.customSites);
-          }
-          if (result.lifeExpectancy) {
-            setLifeExpectancy(result.lifeExpectancy);
-          }
-          setLoading(false);
-        },
-      );
+    storageGet<{
+      birthdate?: string;
+      name?: string;
+      customSites?: Site[];
+      lifeExpectancy?: number;
+      hiddenTopSites?: string[];
+    }>(
+      ['birthdate', 'name', 'customSites', 'lifeExpectancy', 'hiddenTopSites'],
+      (result) => {
+        if (result.birthdate) {
+          setBirthdate(new Date(result.birthdate));
+        }
+        if (result.name) {
+          setName(result.name);
+        }
+        if (result.customSites) {
+          setCustomSites(result.customSites);
+        }
+        if (result.lifeExpectancy) {
+          setLifeExpectancy(result.lifeExpectancy);
+        }
 
-      window.chrome.topSites.get((sites) => {
-        setChromeSites(
-          sites.slice(0, 8).map((site) => {
-            return {
-              url: site.url,
-              title: site.title,
-              isCustom: false,
-            };
-          }),
-        );
-      });
-    } catch (e) {
-      console.error('Failed to load data from Chrome storage:', e); // Improved error message
+        const hidden = result.hiddenTopSites ?? [];
+        setHiddenTopSites(hidden);
 
-      setLoading(false);
-    }
+        try {
+          window.chrome?.topSites?.get((sites) => {
+            setChromeSites(
+              sites
+                .filter((site) => !hidden.includes(site.url))
+                .slice(0, MAX_TOP_SITES)
+                .map((site) => {
+                  return {
+                    url: site.url,
+                    title: site.title,
+                  };
+                }),
+            );
+          });
+        } catch (e) {
+          console.error('Failed to read top sites:', e);
+        }
+
+        setLoading(false);
+      },
+    );
   }, []);
 
-  const handleBirthdateSubmit = (date: Date) => {
+  const handleBirthdateSubmit = (date: Date, submittedName: string) => {
     setBirthdate(date);
+    setName(submittedName);
 
-    window.chrome.storage.sync.set({ birthdate: date.toISOString() });
+    storageSet({
+      birthdate: date.toISOString(),
+      ...(submittedName ? { name: submittedName } : {}),
+    });
   };
 
-  // Added basic toast notification for saving settings
   const handleSettingsSave = (
     newName: string,
     newBirthdate: Date,
@@ -93,7 +100,7 @@ export default function App() {
     setBirthdate(newBirthdate);
     setLifeExpectancy(newLifeExpectancy);
 
-    window.chrome.storage.sync.set({
+    storageSet({
       name: newName,
       birthdate: newBirthdate.toISOString(),
       lifeExpectancy: newLifeExpectancy,
@@ -102,27 +109,29 @@ export default function App() {
 
   const handleRemoveSite = (index: number) => {
     const isChromeSite = index < chromeSites.length;
-    const updatedSites = isChromeSite
-      ? [...chromeSites.slice(0, index), ...chromeSites.slice(index + 1)]
-      : [
-          ...customSites.slice(0, index - chromeSites.length),
-          ...customSites.slice(index - chromeSites.length + 1),
-        ];
 
     if (isChromeSite) {
-      setChromeSites(updatedSites);
-    } else {
-      setCustomSites(updatedSites);
+      const site = chromeSites[index];
+      const updatedHidden = [...hiddenTopSites, site.url];
 
-      window.chrome.storage.sync.set({ customSites: updatedSites });
+      setHiddenTopSites(updatedHidden);
+      setChromeSites(chromeSites.filter((_, i) => i !== index));
+      storageSet({ hiddenTopSites: updatedHidden });
+      return;
     }
+
+    const customIndex = index - chromeSites.length;
+    const updatedSites = customSites.filter((_, i) => i !== customIndex);
+
+    setCustomSites(updatedSites);
+    storageSet({ customSites: updatedSites });
   };
 
   const handleAddSite = (site: Site) => {
     const newCustomSites = [...customSites, site];
     setCustomSites(newCustomSites);
 
-    window.chrome.storage.sync.set({ customSites: newCustomSites });
+    storageSet({ customSites: newCustomSites });
   };
 
   if (loading) {
@@ -156,6 +165,7 @@ export default function App() {
                   onClick={() => setIsSettingsOpen(true)}
                   className="p-2 rounded-full hover:bg-muted transition-colors"
                   title="Settings"
+                  aria-label="Open settings"
                 >
                   <Settings
                     size={24}
@@ -176,6 +186,7 @@ export default function App() {
                         : 'text-muted-foreground hover:bg-muted hover:text-foreground'
                     }`}
                     title={editingSites ? 'Done editing' : 'Edit sites'}
+                    aria-label={editingSites ? 'Done editing sites' : 'Edit sites'}
                   >
                     <Edit size={18} />
                   </button>

@@ -1,9 +1,17 @@
 'use client';
 
 import type React from 'react';
-import { createContext, useContext, useEffect, useState } from 'react';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+} from 'react';
 
 import { type Theme, getThemeById, themes } from '../types/theme';
+import { storageGet, storageSet } from '../utils/storage';
 
 interface ThemeContextType {
   theme: Theme;
@@ -43,52 +51,45 @@ const getDefaultThemeId = (): string => {
 const isExtensionContext =
   typeof chrome !== 'undefined' && typeof chrome.storage !== 'undefined';
 
+// Apply theme to document
+const applyTheme = (theme: Theme) => {
+  const root = document.documentElement;
+
+  for (const key in theme.colors) {
+    if (Object.prototype.hasOwnProperty.call(theme.colors, key)) {
+      const value = theme.colors[key as keyof typeof theme.colors];
+      root.style.setProperty(`--${key}`, value);
+    }
+  }
+
+  // Set dark/light mode
+  if (theme.type === 'dark') {
+    root.classList.add('dark');
+  } else {
+    root.classList.remove('dark');
+  }
+};
+
 export const ThemeProvider: React.FC<ThemeProviderProps> = ({
   children,
   defaultThemeId,
 }) => {
-  // Use system preference if no default is provided
-  const initialThemeId = defaultThemeId || getDefaultThemeId();
-  const [theme, setTheme] = useState<Theme>(getThemeById(initialThemeId));
+  const [theme, setTheme] = useState<Theme>(() =>
+    getThemeById(defaultThemeId || getDefaultThemeId()),
+  );
 
-  const setThemeById = (id: string) => {
+  const setThemeById = useCallback((id: string) => {
     const newTheme = getThemeById(id);
     setTheme(newTheme);
 
     // Save theme preference to storage
     if (isExtensionContext) {
-      try {
-        chrome.storage.sync.set({ themeId: id });
-      } catch (e) {
-        console.warn('Error saving theme to storage:', e);
-      }
+      storageSet({ themeId: id });
     }
 
     // Apply theme to document
     applyTheme(newTheme);
-  };
-
-  // Apply theme to document
-  const applyTheme = (theme: Theme) => {
-    const root = document.documentElement;
-
-    // Set CSS variables without using Object.entries
-    for (const key in theme.colors) {
-      if (Object.prototype.hasOwnProperty.call(theme.colors, key)) {
-        const value = theme.colors[key as keyof typeof theme.colors];
-        root.style.setProperty(`--${key}`, value);
-      }
-    }
-
-    // Set dark/light mode
-    if (theme.type === 'dark') {
-      root.classList.add('dark');
-      document.documentElement.classList.add('dark');
-    } else {
-      root.classList.remove('dark');
-      document.documentElement.classList.remove('dark');
-    }
-  };
+  }, []);
 
   // Listen for system theme changes
   useEffect(() => {
@@ -97,7 +98,7 @@ export const ThemeProvider: React.FC<ThemeProviderProps> = ({
     const handleChange = () => {
       // Only update if no theme is saved in storage
       if (isExtensionContext) {
-        chrome.storage.sync.get(['themeId'], (result) => {
+        storageGet<{ themeId?: string }>(['themeId'], (result) => {
           if (!result.themeId) {
             setThemeById(getDefaultThemeId());
           }
@@ -124,32 +125,26 @@ export const ThemeProvider: React.FC<ThemeProviderProps> = ({
         mediaQuery.removeListener(handleChange);
       }
     };
-  }, []);
+  }, [setThemeById]);
 
   // Load theme from storage on mount
   useEffect(() => {
     if (isExtensionContext) {
-      try {
-        chrome.storage.sync.get(['themeId'], (result) => {
-          if (result.themeId) {
-            setThemeById(result.themeId);
-          } else {
-            // Apply system preference theme if none is stored
-            setThemeById(getDefaultThemeId());
-          }
-        });
-      } catch (e) {
-        console.warn('Error loading theme from storage:', e);
-        // Apply system preference theme if storage is not available
-        setThemeById(getDefaultThemeId());
-      }
+      storageGet<{ themeId?: string }>(['themeId'], (result) => {
+        setThemeById(result.themeId || getDefaultThemeId());
+      });
     } else {
       setThemeById(getDefaultThemeId());
     }
-  }, []);
+  }, [setThemeById]);
+
+  const contextValue = useMemo(
+    () => ({ theme, setThemeById }),
+    [theme, setThemeById],
+  );
 
   return (
-    <ThemeContext.Provider value={{ theme, setThemeById }}>
+    <ThemeContext.Provider value={contextValue}>
       {children}
     </ThemeContext.Provider>
   );

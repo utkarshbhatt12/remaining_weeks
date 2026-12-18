@@ -16,6 +16,11 @@
   --weekLived: #10b981;
   --weekRemaining: #94a3b8;
   --currentYear: #f59e0b;
+
+  /* Derived tokens */
+  --radius: 0.5rem;
+  --primaryForeground: #ffffff;
+  --muted-foreground: color-mix(in srgb, var(--foreground) 70%, transparent);
 }
 
 /* Apply dark theme variables when system prefers dark mode */
@@ -33,6 +38,7 @@
     --weekLived: #10b981;
     --weekRemaining: #64748b;
     --currentYear: #f59e0b;
+    --primaryForeground: #04211f;
   }
 
   html {
@@ -53,6 +59,7 @@
   --weekLived: #10b981;
   --weekRemaining: #64748b;
   --currentYear: #f59e0b;
+  --primaryForeground: #04211f;
 }
 
 @layer base {
@@ -61,105 +68,34 @@
   }
 }
 
-/* Theme utility classes */
-.bg-primary {
-  background-color: var(--primary);
-}
-
-.text-primary {
-  color: var(--primary);
-}
-
-.bg-secondary {
-  background-color: var(--secondary);
-}
-
-.text-secondary {
-  color: var(--secondary);
-}
-
-.bg-accent {
-  background-color: var(--accent);
-}
-
-.text-accent {
-  color: var(--accent);
-}
-
-.bg-muted {
-  background-color: var(--muted);
-}
-
-.text-muted {
-  color: var(--muted);
-}
-
-.border-border {
-  border-color: var(--border);
-}
-
-.bg-card {
-  background-color: var(--card);
-}
-
-.text-card-foreground {
-  color: var(--cardForeground);
-}
-
-.bg-background {
-  background-color: var(--background);
-}
-
-.text-foreground {
-  color: var(--foreground);
-}
-
-.text-primary-foreground {
-  color: var(--background);
-}
-
-/* Week dots classes */
-.bg-weekLived {
-  background-color: var(--weekLived);
-}
-
-.bg-weekRemaining {
-  background-color: var(--weekRemaining);
-}
-
-.text-weekLived {
-  color: var(--weekLived);
-}
-
-.text-weekRemaining {
-  color: var(--weekRemaining);
-}
-
-.text-currentYear {
-  color: var(--currentYear);
-}
-
-.border-currentYear {
-  border-color: var(--currentYear);
-}
-
+/*
+ * Tailwind cannot derive an alpha channel from a plain `var(--color)` value,
+ * so opacity-modified utilities are defined explicitly here.
+ */
 .hover\:bg-primary\/90:hover {
   background-color: color-mix(in srgb, var(--primary) 90%, transparent);
-}
-
-.hover\:bg-muted:hover {
-  background-color: var(--muted);
 }
 
 .hover\:bg-muted\/80:hover {
   background-color: color-mix(in srgb, var(--muted) 80%, transparent);
 }
 
-.hover\:text-foreground:hover {
-  color: var(--foreground);
+.ring-currentYear\/50 {
+  --tw-ring-color: color-mix(in srgb, var(--currentYear) 50%, transparent);
 }
 
-.text-muted-foreground {
-  color: color-mix(in srgb, var(--foreground) 60%, transparent);
+/*
+ * Week-stat text is tinted toward the foreground so it stays readable on every
+ * theme (the raw tokens are tuned for the grid fills, not text).
+ */
+.text-weekLived {
+  color: color-mix(in srgb, var(--weekLived) 60%, var(--foreground));
 }
 
+.text-weekRemaining {
+  color: color-mix(in srgb, var(--weekRemaining) 60%, var(--foreground));
+}
+
+.text-currentYear {
+  color: color-mix(in srgb, var(--currentYear) 60%, var(--foreground));
+}

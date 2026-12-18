@@ -13,6 +13,42 @@ interface PinnedSitesProps {
   editable?: boolean;
 }
 
+const getFaviconUrl = (pageUrl: string): string | null => {
+  try {
+    return chrome.runtime.getURL(
+      `/_favicon/?pageUrl=${encodeURIComponent(pageUrl)}&size=32`,
+    );
+  } catch {
+    return null;
+  }
+};
+
+function SiteIcon({ site }: { site: Site }) {
+  const [failed, setFailed] = useState(false);
+  const faviconUrl = getFaviconUrl(site.url);
+
+  if (failed || !faviconUrl) {
+    return (
+      <div className="w-10 h-10 flex items-center justify-center bg-muted rounded-full mb-2">
+        <span className="text-lg font-bold">
+          {site.title.charAt(0).toUpperCase()}
+        </span>
+      </div>
+    );
+  }
+
+  return (
+    <div className="w-10 h-10 flex items-center justify-center bg-muted rounded-full mb-2">
+      <img
+        src={faviconUrl}
+        alt=""
+        className="w-6 h-6"
+        onError={() => setFailed(true)}
+      />
+    </div>
+  );
+}
+
 export default function PinnedSites({
   sites,
   onRemoveSite,
@@ -33,29 +69,12 @@ export default function PinnedSites({
     <div className="px-4">
       <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-8 gap-3">
         {sites.map((site, index) => (
-          <div key={index} className="relative group">
+          <div key={site.url} className="relative group">
             <a
               href={site.url}
               className="flex flex-col items-center bg-card p-2 rounded-lg shadow-md hover:bg-muted transition-colors h-full"
             >
-              <div className="w-10 h-10 flex items-center justify-center bg-muted rounded-full mb-2">
-                <img
-                  src={`https://www.google.com/s2/favicons?domain=${
-                    new URL(site.url).hostname
-                  }&sz=64`}
-                  alt={site.title}
-                  className="w-6 h-6"
-                  onError={(e) => {
-                    // If favicon fails to load, show the first letter of the site
-                    const target = e.target as HTMLElement;
-                    target.style.display = 'none';
-                    target.parentElement!.innerHTML = site.title
-                      .charAt(0)
-                      .toUpperCase();
-                    target.parentElement!.className += ' text-lg font-bold';
-                  }}
-                />
-              </div>
+              <SiteIcon site={site} />
               <span className="text-xs font-medium text-center line-clamp-1 w-full">
                 {site.title}
               </span>
@@ -64,7 +83,8 @@ export default function PinnedSites({
             {editable && onRemoveSite && (
               <button
                 onClick={() => onRemoveSite(index)}
-                className="absolute -top-2 -right-2 bg-red-500 rounded-full p-1 opacity-0 group-hover:opacity-100 transition-opacity"
+                aria-label={`Remove ${site.title}`}
+                className="absolute -top-2 -right-2 bg-red-500 rounded-full p-1 opacity-0 group-hover:opacity-100 focus:opacity-100 transition-opacity"
                 title="Remove site"
               >
                 <X size={12} className="text-white" />

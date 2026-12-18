@@ -3,8 +3,10 @@
 import type React from 'react';
 import { useState } from 'react';
 
+import { toDateInputValue } from '../utils/life';
+
 interface BirthdateFormProps {
-  onSubmit: (date: Date) => void;
+  onSubmit: (date: Date, name: string) => void;
 }
 
 export default function BirthdateForm({ onSubmit }: BirthdateFormProps) {
@@ -30,11 +32,7 @@ export default function BirthdateForm({ onSubmit }: BirthdateFormProps) {
       return;
     }
 
-    if (name) {
-      window.chrome.storage.sync.set({ name });
-    }
-
-    onSubmit(birthDate);
+    onSubmit(birthDate, name.trim());
   };
 
   return (
@@ -44,7 +42,8 @@ export default function BirthdateForm({ onSubmit }: BirthdateFormProps) {
       </h2>
       <p className="mb-6 text-muted-foreground">
         To visualize your life in weeks, we need to know when you were born.
-        This information is stored locally and never shared.
+        This information is stored only in your browser and never leaves your
+        device.
       </p>
 
       <form onSubmit={handleSubmit} className="space-y-4">
@@ -75,9 +74,13 @@ export default function BirthdateForm({ onSubmit }: BirthdateFormProps) {
               setError('');
             }}
             className="w-full px-4 py-2 rounded-md border border-border bg-background focus:outline-none focus:ring-2 focus:ring-primary"
-            max={new Date().toISOString().split('T')[0]}
+            max={toDateInputValue(new Date())}
           />
-          {error && <p className="mt-1 text-sm text-red-500">{error}</p>}
+          {error && (
+            <p role="alert" className="mt-1 text-sm text-red-500">
+              {error}
+            </p>
+          )}
         </div>
 
         <button
