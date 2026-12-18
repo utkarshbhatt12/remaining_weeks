@@ -5,11 +5,13 @@ import React, { useEffect, useMemo, useState } from 'react';
 
 import BirthdateForm from './components/BirthdateForm';
 import LifeGrid from './components/LifeGrid';
+import Milestones from './components/Milestones';
 import PinnedSites from './components/PinnedSites';
 import SettingsModal from './components/SettingsModal';
 import { ThemeProvider } from './components/ThemeProvider';
-import { Site } from './types';
+import { Milestone, Site } from './types';
 import { getLifeStats } from './utils/life';
+import { sanitizeMilestones } from './utils/milestones';
 import { storageGet, storageSet } from './utils/storage';
 
 const MAX_TOP_SITES = 8;
@@ -21,6 +23,7 @@ export default function App() {
   const [chromeSites, setChromeSites] = useState<Site[]>([]);
   const [customSites, setCustomSites] = useState<Site[]>([]);
   const [hiddenTopSites, setHiddenTopSites] = useState<string[]>([]);
+  const [milestones, setMilestones] = useState<Milestone[]>([]);
   const [loading, setLoading] = useState(true);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [editingSites, setEditingSites] = useState(false);
@@ -39,8 +42,16 @@ export default function App() {
       customSites?: Site[];
       lifeExpectancy?: number;
       hiddenTopSites?: string[];
+      milestones?: Milestone[];
     }>(
-      ['birthdate', 'name', 'customSites', 'lifeExpectancy', 'hiddenTopSites'],
+      [
+        'birthdate',
+        'name',
+        'customSites',
+        'lifeExpectancy',
+        'hiddenTopSites',
+        'milestones',
+      ],
       (result) => {
         if (result.birthdate) {
           setBirthdate(new Date(result.birthdate));
@@ -53,6 +64,9 @@ export default function App() {
         }
         if (result.lifeExpectancy) {
           setLifeExpectancy(result.lifeExpectancy);
+        }
+        if (result.milestones) {
+          setMilestones(sanitizeMilestones(result.milestones));
         }
 
         const hidden = result.hiddenTopSites ?? [];
@@ -134,6 +148,28 @@ export default function App() {
     storageSet({ customSites: newCustomSites });
   };
 
+  const handleAddMilestone = (milestone: Milestone) => {
+    const updatedMilestones = [...milestones, milestone];
+    setMilestones(updatedMilestones);
+    storageSet({ milestones: updatedMilestones });
+  };
+
+  const handleUpdateMilestone = (updatedMilestone: Milestone) => {
+    const updatedMilestones = milestones.map((milestone) =>
+      milestone.id === updatedMilestone.id ? updatedMilestone : milestone,
+    );
+    setMilestones(updatedMilestones);
+    storageSet({ milestones: updatedMilestones });
+  };
+
+  const handleDeleteMilestone = (id: string) => {
+    const updatedMilestones = milestones.filter(
+      (milestone) => milestone.id !== id,
+    );
+    setMilestones(updatedMilestones);
+    storageSet({ milestones: updatedMilestones });
+  };
+
   if (loading) {
     return (
       <div className="flex items-center justify-center h-screen bg-background text-foreground">
@@ -199,6 +235,14 @@ export default function App() {
                 />
               </div>
 
+              {/* Milestones */}
+              <Milestones
+                milestones={milestones}
+                onAdd={handleAddMilestone}
+                onUpdate={handleUpdateMilestone}
+                onDelete={handleDeleteMilestone}
+              />
+
               {/* LifeGrid below */}
               <div className="mt-6">
                 <h2 className="text-lg font-semibold mb-3">
@@ -207,6 +251,7 @@ export default function App() {
                 <LifeGrid
                   birthDate={birthdate}
                   lifeExpectancy={lifeExpectancy}
+                  milestones={milestones}
                 />
               </div>
 
