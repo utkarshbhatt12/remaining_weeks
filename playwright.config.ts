@@ -23,7 +23,8 @@ export default defineConfig({
   projects: [
     {
       name: 'mock',
-      testMatch: /(mock|theme-contrast)\.spec\.ts$/,
+      testMatch: /\.spec\.ts$/,
+      testIgnore: /extension\.spec\.ts$/,
       use: {
         baseURL: `http://localhost:${PORT}`,
         viewport: { width: 1440, height: 1000 },
