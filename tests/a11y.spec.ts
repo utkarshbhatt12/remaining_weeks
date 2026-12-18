@@ -1,0 +1,291 @@
+import { expect, test, type Page } from '@playwright/test';
+
+import { installChromeMock, type ChromeMockOptions } from './helpers/chrome-mock';
+
+const FIXED_NOW = new Date('2026-01-01T00:00:00.000Z');
+const BIRTHDATE_JAN = '1990-01-01T00:00:00.000Z';
+const BIRTHDATE_JUN = '1990-06-15T00:00:00.000Z';
+
+async function openApp(
+  page: Page,
+  options: ChromeMockOptions = {},
+  now: Date = FIXED_NOW,
+) {
+  await installChromeMock(page, options);
+  await page.clock.setFixedTime(now);
+  await page.goto('/index.html');
+}
+
+test('stats summary shows age, life progress, weeks and next birthday today', async ({
+  page,
+}) => {
+  await openApp(page, {
+    storage: { birthdate: BIRTHDATE_JAN, lifeExpectancy: 80, name: 'Ada' },
+  });
+
+  const stats = page.getByTestId('stats-summary');
+  await expect(stats).toBeVisible();
+  await expect(stats.getByTestId('stats-age')).toHaveText('36 years, 0 months');
+  await expect(stats.getByTestId('stats-percent')).toHaveText('45%');
+  await expect(stats.getByTestId('stats-weeks-lived')).toHaveText('1,878');
+  await expect(stats.getByTestId('stats-total-weeks')).toHaveText('4,160');
+  await expect(stats.getByTestId('stats-weeks-remaining')).toHaveText('2,282');
+
+  await expect(stats.getByTestId('next-birthday-date')).toHaveText(
+    'January 1, 2026',
+  );
+  await expect(stats.getByTestId('next-birthday-date')).toHaveAttribute(
+    'datetime',
+    '2026-01-01',
+  );
+  await expect(stats.getByTestId('next-birthday-days')).toHaveText(
+    '0 days away',
+  );
+  await expect(stats.getByTestId('next-birthday-weeks')).toHaveText(
+    '0 weeks away',
+  );
+  await expect(stats.getByTestId('next-birthday-today')).toHaveText('Today');
+
+  const progress = page.getByRole('progressbar', { name: 'Life lived' });
+  await expect(progress).toHaveAttribute('aria-valuemin', '0');
+  await expect(progress).toHaveAttribute('aria-valuemax', '100');
+  await expect(progress).toHaveAttribute('aria-valuenow', '45');
+
+  // Existing header greeting must remain intact.
+  await expect(page.getByText(/Hey, Ada/)).toBeVisible();
+  await expect(
+    page.getByText('Hey, Ada, only 2,282 Sundays remain.'),
+  ).toBeVisible();
+});
+
+test('stats summary shows a future next-birthday countdown', async ({
+  page,
+}) => {
+  await openApp(page, {
+    storage: { birthdate: BIRTHDATE_JUN, lifeExpectancy: 80 },
+  });
+
+  const stats = page.getByTestId('stats-summary');
+  await expect(stats.getByTestId('stats-age')).toHaveText('35 years, 6 months');
+  await expect(stats.getByTestId('next-birthday-date')).toHaveText(
+    'June 15, 2026',
+  );
+  await expect(stats.getByTestId('next-birthday-date')).toHaveAttribute(
+    'datetime',
+    '2026-06-15',
+  );
+  await expect(stats.getByTestId('next-birthday-days')).toHaveText(
+    '165 days away',
+  );
+  await expect(stats.getByTestId('next-birthday-weeks')).toHaveText(
+    '23 weeks away',
+  );
+  await expect(stats.getByTestId('next-birthday-today')).toHaveCount(0);
+});
+
+test('stats summary handles leap-day birthdays in non-leap years', async ({
+  page,
+}) => {
+  await openApp(page, {
+    storage: { birthdate: '1992-02-29T00:00:00.000Z', lifeExpectancy: 80 },
+  });
+
+  const stats = page.getByTestId('stats-summary');
+  await expect(stats.getByTestId('next-birthday-date')).toHaveText(
+    'February 28, 2026',
+  );
+  await expect(stats.getByTestId('next-birthday-date')).toHaveAttribute(
+    'datetime',
+    '2026-02-28',
+  );
+  await expect(stats.getByTestId('next-birthday-days')).toHaveText(
+    '58 days away',
+  );
+});
+
+test('stats summary updates live when settings change', async ({ page }) => {
+  await openApp(page, {
+    storage: { birthdate: BIRTHDATE_JAN, lifeExpectancy: 80 },
+  });
+
+  await expect(page.getByTestId('stats-total-weeks')).toHaveText('4,160');
+
+  await page.getByRole('button', { name: 'Open settings' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.locator('#lifeExpectancy').fill('90');
+  await dialog.getByRole('button', { name: 'Save Changes' }).click();
+
+  await expect(dialog).toBeHidden();
+  await expect(page.getByTestId('stats-total-weeks')).toHaveText('4,680');
+  await expect(page.getByTestId('stats-weeks-remaining')).toHaveText('2,802');
+  await expect(page.getByTestId('stats-percent')).toHaveText('40%');
+  await expect(
+    page.getByRole('progressbar', { name: 'Life lived' }),
+  ).toHaveAttribute('aria-valuenow', '40');
+});
+
+test('settings dialog traps focus and restores it on close and Escape', async ({
+  page,
+}) => {
+  await openApp(page, { storage: { birthdate: BIRTHDATE_JAN } });
+
+  const trigger = page.getByRole('button', { name: 'Open settings' });
+  await trigger.focus();
+  await trigger.click();
+
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toBeVisible();
+  await expect(dialog.locator('#name')).toBeFocused();
+
+  const closeButton = dialog.getByRole('button', { name: 'Close settings' });
+  const saveButton = dialog.getByRole('button', { name: 'Save Changes' });
+
+  // Shift+Tab from the first focusable wraps to the last one.
+  await closeButton.focus();
+  await page.keyboard.press('Shift+Tab');
+  await expect(saveButton).toBeFocused();
+
+  // Tab from the last focusable wraps back to the first one.
+  await page.keyboard.press('Tab');
+  await expect(closeButton).toBeFocused();
+
+  // Tabbing repeatedly never leaves the dialog.
+  for (let i = 0; i < 12; i += 1) {
+    await page.keyboard.press('Tab');
+    await expect(dialog.locator(':focus')).toHaveCount(1);
+  }
+
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await expect(trigger).toBeFocused();
+});
+
+test('add site dialog traps focus, closes with Escape and restores focus', async ({
+  page,
+}) => {
+  await openApp(page, { storage: { birthdate: BIRTHDATE_JAN } });
+
+  await page.getByRole('button', { name: 'Edit sites' }).click();
+  const addTrigger = page.getByRole('button', { name: 'Add Site' }).first();
+  await addTrigger.focus();
+  await addTrigger.click();
+
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toBeVisible();
+  await expect(dialog.locator('#site-url')).toBeFocused();
+
+  const closeButton = dialog.getByRole('button', {
+    name: 'Close add site dialog',
+  });
+  const submitButton = dialog.getByRole('button', {
+    name: 'Add Site',
+    exact: true,
+  });
+
+  await closeButton.focus();
+  await page.keyboard.press('Shift+Tab');
+  await expect(submitButton).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(closeButton).toBeFocused();
+
+  for (let i = 0; i < 10; i += 1) {
+    await page.keyboard.press('Tab');
+    await expect(dialog.locator(':focus')).toHaveCount(1);
+  }
+
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await expect(addTrigger).toBeFocused();
+});
+
+test('keyboard shortcuts open settings and toggle site editing, but not while typing or with modifiers', async ({
+  page,
+}) => {
+  await openApp(page, {
+    storage: { birthdate: BIRTHDATE_JAN, name: 'Ada' },
+  });
+
+  const settingsButton = page.getByRole('button', { name: 'Open settings' });
+  await expect(settingsButton).toHaveAttribute('aria-keyshortcuts', 's');
+  await expect(page.getByRole('button', { name: 'Edit sites' })).toHaveAttribute(
+    'aria-keyshortcuts',
+    'e',
+  );
+
+  // "s" opens settings.
+  await page.keyboard.press('s');
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toBeVisible();
+  await expect(dialog.locator('#name')).toBeFocused();
+
+  // Shortcuts are ignored while typing in an input.
+  await dialog.locator('#name').fill('');
+  await page.keyboard.type('se');
+  await expect(dialog.locator('#name')).toHaveValue('se');
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await expect(page.getByRole('button', { name: 'Edit sites' })).toBeVisible();
+
+  // "e" toggles editing pinned sites.
+  await page.keyboard.press('e');
+  await expect(
+    page.getByRole('button', { name: 'Done editing sites' }),
+  ).toBeVisible();
+  await page.keyboard.press('e');
+  await expect(page.getByRole('button', { name: 'Edit sites' })).toBeVisible();
+
+  // Modifier combinations do not trigger shortcuts.
+  await page.keyboard.press('Control+e');
+  await page.keyboard.press('Meta+e');
+  await page.keyboard.press('Alt+e');
+  await expect(page.getByRole('button', { name: 'Edit sites' })).toBeVisible();
+
+  // "s" still opens settings after closing via the trigger/escape.
+  await page.keyboard.press('s');
+  await expect(dialog).toBeVisible();
+});
+
+test('skip link moves focus to the life grid', async ({ page }) => {
+  await openApp(page, { storage: { birthdate: BIRTHDATE_JAN } });
+
+  const skipLink = page.getByRole('link', { name: 'Skip to life grid' });
+  await expect(skipLink).toHaveCount(1);
+  await expect(skipLink).toHaveClass(/sr-only/);
+
+  await page.keyboard.press('Tab');
+  await expect(skipLink).toBeFocused();
+
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#life-grid')).toBeFocused();
+});
+
+test('decorative icons are hidden from assistive technology', async ({
+  page,
+}) => {
+  await openApp(page, { storage: { birthdate: BIRTHDATE_JAN } });
+
+  await expect(
+    page
+      .getByRole('button', { name: 'Open settings' })
+      .locator('svg[aria-hidden="true"]'),
+  ).toHaveCount(1);
+
+  await page.getByRole('button', { name: 'Open settings' }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(
+    dialog
+      .getByRole('button', { name: 'Close settings' })
+      .locator('svg[aria-hidden="true"]'),
+  ).toHaveCount(1);
+
+  await dialog.getByRole('button', { name: 'Appearance' }).click();
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Edit sites' }).click();
+  await page.getByRole('button', { name: 'Add Site' }).first().click();
+  const addDialog = page.getByRole('dialog');
+  await expect(
+    addDialog
+      .getByRole('button', { name: 'Close add site dialog' })
+      .locator('svg[aria-hidden="true"]'),
+  ).toHaveCount(1);
+});

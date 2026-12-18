@@ -2,7 +2,8 @@
 
 import { Plus, X } from 'lucide-react';
 import type React from 'react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { useFocusTrap } from '../hooks/useFocusTrap';
 import { Site } from '../types';
 
 interface AddSiteModalProps {
@@ -20,6 +21,9 @@ const AddSiteModal: React.FC<AddSiteModalProps> = ({
   const [newSiteTitle, setNewSiteTitle] = useState('');
   const [urlError, setUrlError] = useState('');
   const [titleError, setTitleError] = useState('');
+  const dialogRef = useRef<HTMLDivElement>(null);
+
+  useFocusTrap(dialogRef, isOpen);
 
   useEffect(() => {
     if (isOpen) {
@@ -133,6 +137,7 @@ const AddSiteModal: React.FC<AddSiteModalProps> = ({
   return (
     <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
       <div
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby="add-site-modal-title"
@@ -143,14 +148,14 @@ const AddSiteModal: React.FC<AddSiteModalProps> = ({
             id="add-site-modal-title"
             className="text-lg font-bold flex items-center"
           >
-            <Plus size={18} className="mr-2" /> Add New Site
+            <Plus size={18} className="mr-2" aria-hidden="true" /> Add New Site
           </h2>
           <button
             onClick={onClose}
             aria-label="Close add site dialog"
             className="text-muted-foreground hover:text-foreground"
           >
-            <X size={20} />
+            <X size={20} aria-hidden="true" />
           </button>
         </div>
 
