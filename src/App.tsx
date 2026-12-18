@@ -8,6 +8,7 @@ import LifeGrid from './components/LifeGrid';
 import PinnedSites from './components/PinnedSites';
 import SettingsModal from './components/SettingsModal';
 import { ThemeProvider } from './components/ThemeProvider';
+import { useNow } from './hooks/useNow';
 import { Site } from './types';
 import { getLifeStats } from './utils/life';
 import { storageGet, storageSet } from './utils/storage';
@@ -26,11 +27,12 @@ export default function App() {
   const [editingSites, setEditingSites] = useState(false);
 
   const allSites = [...chromeSites, ...customSites];
+  const now = useNow();
 
   const weeksRemaining = useMemo(() => {
     if (!birthdate) return 0;
-    return getLifeStats(birthdate, lifeExpectancy).weeksRemaining;
-  }, [birthdate, lifeExpectancy]);
+    return getLifeStats(birthdate, lifeExpectancy, now).weeksRemaining;
+  }, [birthdate, lifeExpectancy, now]);
 
   useEffect(() => {
     storageGet<{
