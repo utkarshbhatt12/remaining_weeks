@@ -10,6 +10,11 @@ import SettingsModal from './components/SettingsModal';
 import { ThemeProvider } from './components/ThemeProvider';
 import { Site } from './types';
 import { getLifeStats } from './utils/life';
+import {
+  applySiteOrder,
+  MAX_PINNED_SITES,
+  reorderItems,
+} from './utils/sites';
 import { storageGet, storageSet } from './utils/storage';
 
 const MAX_TOP_SITES = 8;
@@ -21,11 +26,15 @@ export default function App() {
   const [chromeSites, setChromeSites] = useState<Site[]>([]);
   const [customSites, setCustomSites] = useState<Site[]>([]);
   const [hiddenTopSites, setHiddenTopSites] = useState<string[]>([]);
+  const [pinnedOrder, setPinnedOrder] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [editingSites, setEditingSites] = useState(false);
 
-  const allSites = [...chromeSites, ...customSites];
+  const allSites = applySiteOrder(
+    [...chromeSites, ...customSites],
+    pinnedOrder,
+  );
 
   const weeksRemaining = useMemo(() => {
     if (!birthdate) return 0;
@@ -39,8 +48,16 @@ export default function App() {
       customSites?: Site[];
       lifeExpectancy?: number;
       hiddenTopSites?: string[];
+      pinnedOrder?: string[];
     }>(
-      ['birthdate', 'name', 'customSites', 'lifeExpectancy', 'hiddenTopSites'],
+      [
+        'birthdate',
+        'name',
+        'customSites',
+        'lifeExpectancy',
+        'hiddenTopSites',
+        'pinnedOrder',
+      ],
       (result) => {
         if (result.birthdate) {
           setBirthdate(new Date(result.birthdate));
@@ -57,6 +74,9 @@ export default function App() {
 
         const hidden = result.hiddenTopSites ?? [];
         setHiddenTopSites(hidden);
+        if (result.pinnedOrder) {
+          setPinnedOrder(result.pinnedOrder);
+        }
 
         try {
           window.chrome?.topSites?.get((sites) => {
@@ -108,26 +128,41 @@ export default function App() {
   };
 
   const handleRemoveSite = (index: number) => {
-    const isChromeSite = index < chromeSites.length;
+    const site = allSites[index];
+    if (!site) return;
+
+    if (pinnedOrder.includes(site.url)) {
+      const updatedOrder = pinnedOrder.filter((url) => url !== site.url);
+      setPinnedOrder(updatedOrder);
+      storageSet({ pinnedOrder: updatedOrder });
+    }
+
+    const isChromeSite = chromeSites.some((s) => s.url === site.url);
 
     if (isChromeSite) {
-      const site = chromeSites[index];
       const updatedHidden = [...hiddenTopSites, site.url];
 
       setHiddenTopSites(updatedHidden);
-      setChromeSites(chromeSites.filter((_, i) => i !== index));
+      setChromeSites(chromeSites.filter((s) => s.url !== site.url));
       storageSet({ hiddenTopSites: updatedHidden });
       return;
     }
 
-    const customIndex = index - chromeSites.length;
-    const updatedSites = customSites.filter((_, i) => i !== customIndex);
+    const updatedSites = customSites.filter((s) => s.url !== site.url);
 
     setCustomSites(updatedSites);
     storageSet({ customSites: updatedSites });
   };
 
+  const handleReorderSite = (fromIndex: number, toIndex: number) => {
+    const reordered = reorderItems(allSites, fromIndex, toIndex);
+    const updatedOrder = reordered.map((site) => site.url);
+    setPinnedOrder(updatedOrder);
+    storageSet({ pinnedOrder: updatedOrder });
+  };
+
   const handleAddSite = (site: Site) => {
+    if (allSites.length >= MAX_PINNED_SITES) return;
     const newCustomSites = [...customSites, site];
     setCustomSites(newCustomSites);
 
@@ -195,6 +230,7 @@ export default function App() {
                   sites={allSites}
                   onRemoveSite={editingSites ? handleRemoveSite : undefined}
                   onAddSite={editingSites ? handleAddSite : undefined}
+                  onReorderSite={editingSites ? handleReorderSite : undefined}
                   editable={editingSites}
                 />
               </div>
