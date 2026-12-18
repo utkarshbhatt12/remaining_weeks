@@ -9,6 +9,7 @@ import PinnedSites from './components/PinnedSites';
 import SettingsModal from './components/SettingsModal';
 import { ThemeProvider } from './components/ThemeProvider';
 import { Site } from './types';
+import { ImportedSettings } from './utils/backup';
 import { getLifeStats } from './utils/life';
 import { storageGet, storageSet } from './utils/storage';
 
@@ -31,6 +32,26 @@ export default function App() {
     if (!birthdate) return 0;
     return getLifeStats(birthdate, lifeExpectancy).weeksRemaining;
   }, [birthdate, lifeExpectancy]);
+
+  const loadChromeSites = (hidden: string[]) => {
+    try {
+      window.chrome?.topSites?.get((sites) => {
+        setChromeSites(
+          sites
+            .filter((site) => !hidden.includes(site.url))
+            .slice(0, MAX_TOP_SITES)
+            .map((site) => {
+              return {
+                url: site.url,
+                title: site.title,
+              };
+            }),
+        );
+      });
+    } catch (e) {
+      console.error('Failed to read top sites:', e);
+    }
+  };
 
   useEffect(() => {
     storageGet<{
@@ -57,24 +78,7 @@ export default function App() {
 
         const hidden = result.hiddenTopSites ?? [];
         setHiddenTopSites(hidden);
-
-        try {
-          window.chrome?.topSites?.get((sites) => {
-            setChromeSites(
-              sites
-                .filter((site) => !hidden.includes(site.url))
-                .slice(0, MAX_TOP_SITES)
-                .map((site) => {
-                  return {
-                    url: site.url,
-                    title: site.title,
-                  };
-                }),
-            );
-          });
-        } catch (e) {
-          console.error('Failed to read top sites:', e);
-        }
+        loadChromeSites(hidden);
 
         setLoading(false);
       },
@@ -132,6 +136,43 @@ export default function App() {
     setCustomSites(newCustomSites);
 
     storageSet({ customSites: newCustomSites });
+  };
+
+  const handleImport = (data: ImportedSettings) => {
+    const nextBirthdate = new Date(data.birthdate);
+    setName(data.name);
+    setBirthdate(nextBirthdate);
+    setLifeExpectancy(data.lifeExpectancy);
+    setCustomSites(data.customSites);
+    setHiddenTopSites(data.hiddenTopSites);
+    loadChromeSites(data.hiddenTopSites);
+
+    const updates: Record<string, unknown> = {
+      birthdate: nextBirthdate.toISOString(),
+      name: data.name,
+      lifeExpectancy: data.lifeExpectancy,
+      customSites: data.customSites,
+      hiddenTopSites: data.hiddenTopSites,
+    };
+    if (data.themeId !== undefined) {
+      updates.themeId = data.themeId;
+    }
+
+    storageSet(updates, () => {
+      // ThemeProvider listens for this and re-applies the stored theme.
+      window.dispatchEvent(new Event('rw:theme-changed'));
+    });
+  };
+
+  const handleReset = () => {
+    setBirthdate(null);
+    setName('');
+    setLifeExpectancy(80);
+    setChromeSites([]);
+    setCustomSites([]);
+    setHiddenTopSites([]);
+    setEditingSites(false);
+    setIsSettingsOpen(false);
   };
 
   if (loading) {
@@ -215,6 +256,8 @@ export default function App() {
                 isOpen={isSettingsOpen}
                 onClose={() => setIsSettingsOpen(false)}
                 onSave={handleSettingsSave}
+                onImport={handleImport}
+                onReset={handleReset}
                 initialName={name}
                 initialBirthDate={birthdate}
                 initialLifeExpectancy={lifeExpectancy}

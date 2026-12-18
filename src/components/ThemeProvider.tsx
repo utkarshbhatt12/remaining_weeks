@@ -138,6 +138,24 @@ export const ThemeProvider: React.FC<ThemeProviderProps> = ({
     }
   }, [setThemeById]);
 
+  // Re-apply the stored theme when another part of the app (e.g. backup
+  // import) updates the themeId in storage.
+  useEffect(() => {
+    const handleThemeChanged = () => {
+      if (isExtensionContext) {
+        storageGet<{ themeId?: string }>(['themeId'], (result) => {
+          setThemeById(result.themeId || getDefaultThemeId());
+        });
+      } else {
+        setThemeById(getDefaultThemeId());
+      }
+    };
+
+    window.addEventListener('rw:theme-changed', handleThemeChanged);
+    return () =>
+      window.removeEventListener('rw:theme-changed', handleThemeChanged);
+  }, [setThemeById]);
+
   const contextValue = useMemo(
     () => ({ theme, setThemeById }),
     [theme, setThemeById],

@@ -63,6 +63,13 @@ export async function installChromeMock(
           persist();
           setTimeout(() => callback?.(), 0);
         },
+        clear(callback?: () => void) {
+          for (const key of Object.keys(store)) {
+            delete store[key];
+          }
+          persist();
+          setTimeout(() => callback?.(), 0);
+        },
       };
 
       const chromeMock = {

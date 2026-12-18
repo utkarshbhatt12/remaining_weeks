@@ -43,3 +43,18 @@ export function storageSet(
     callback?.();
   }
 }
+
+export function storageClear(callback?: (error?: string) => void): void {
+  try {
+    area().clear(() => {
+      const error = lastError();
+      if (error) {
+        console.error('Failed to clear Chrome storage:', error);
+      }
+      callback?.(error);
+    });
+  } catch (e) {
+    console.error('Failed to clear Chrome storage:', e);
+    callback?.(e instanceof Error ? e.message : String(e));
+  }
+}

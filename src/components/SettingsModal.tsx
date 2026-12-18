@@ -4,13 +4,18 @@ import { Palette, X } from 'lucide-react';
 import type React from 'react';
 import { useEffect, useState } from 'react';
 
+import DataBackupControls from './DataBackupControls';
+import LifePreview from './LifePreview';
 import ThemeSelector from './ThemeSelector';
+import { type ImportedSettings } from '../utils/backup';
 import { toDateInputValue } from '../utils/life';
 
 interface SettingsModalProps {
   isOpen: boolean;
   onClose: () => void;
   onSave: (name: string, birthDate: Date, lifeExpectancy: number) => void;
+  onImport: (data: ImportedSettings) => void;
+  onReset: () => void;
   initialName: string;
   initialBirthDate: Date;
   initialLifeExpectancy: number;
@@ -20,6 +25,8 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
   isOpen,
   onClose,
   onSave,
+  onImport,
+  onReset,
   initialName,
   initialBirthDate,
   initialLifeExpectancy = 80,
@@ -145,92 +152,103 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
 
         <div className="p-4">
           {activeTab === 'general' ? (
-            <form onSubmit={handleSubmit} className="space-y-4">
-              <div>
-                <label
-                  htmlFor="name"
-                  className="block text-sm font-medium mb-1"
-                >
-                  Your Name (optional)
-                </label>
-                <input
-                  type="text"
-                  id="name"
-                  value={name}
-                  onChange={(e) => {
-                    setName(e.target.value);
-                    setError('');
-                  }}
-                  className="w-full px-4 py-2 rounded-md border border-border bg-background text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
-                  placeholder="Enter your name"
-                  autoFocus
+            <div className="space-y-4">
+              <form onSubmit={handleSubmit} className="space-y-4">
+                <div>
+                  <label
+                    htmlFor="name"
+                    className="block text-sm font-medium mb-1"
+                  >
+                    Your Name (optional)
+                  </label>
+                  <input
+                    type="text"
+                    id="name"
+                    value={name}
+                    onChange={(e) => {
+                      setName(e.target.value);
+                      setError('');
+                    }}
+                    className="w-full px-4 py-2 rounded-md border border-border bg-background text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
+                    placeholder="Enter your name"
+                    autoFocus
+                  />
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="birthdate"
+                    className="block text-sm font-medium mb-1"
+                  >
+                    Birth Date
+                  </label>
+                  <input
+                    type="date"
+                    id="birthdate"
+                    value={birthDate}
+                    onChange={(e) => {
+                      setBirthDate(e.target.value);
+                      setError('');
+                    }}
+                    className="w-full px-4 py-2 rounded-md border border-border bg-background text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
+                    max={toDateInputValue(new Date())}
+                  />
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="lifeExpectancy"
+                    className="block text-sm font-medium mb-1"
+                  >
+                    Life Expectancy (years)
+                  </label>
+                  <input
+                    type="number"
+                    id="lifeExpectancy"
+                    value={lifeExpectancy}
+                    onChange={(e) => {
+                      setLifeExpectancy(e.target.value);
+                      setError('');
+                    }}
+                    className="w-full px-4 py-2 rounded-md border border-border bg-background text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
+                    min="1"
+                    max="150"
+                    step="1"
+                  />
+                </div>
+
+                <LifePreview
+                  birthDateInput={birthDate}
+                  lifeExpectancyInput={lifeExpectancy}
+                  savedLifeExpectancy={initialLifeExpectancy}
+                  initialBirthDate={initialBirthDate}
                 />
-              </div>
 
-              <div>
-                <label
-                  htmlFor="birthdate"
-                  className="block text-sm font-medium mb-1"
-                >
-                  Birth Date
-                </label>
-                <input
-                  type="date"
-                  id="birthdate"
-                  value={birthDate}
-                  onChange={(e) => {
-                    setBirthDate(e.target.value);
-                    setError('');
-                  }}
-                  className="w-full px-4 py-2 rounded-md border border-border bg-background text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
-                  max={toDateInputValue(new Date())}
-                />
-              </div>
+                {error && (
+                  <p role="alert" className="text-red-500 text-sm">
+                    {error}
+                  </p>
+                )}
 
-              <div>
-                <label
-                  htmlFor="lifeExpectancy"
-                  className="block text-sm font-medium mb-1"
-                >
-                  Life Expectancy (years)
-                </label>
-                <input
-                  type="number"
-                  id="lifeExpectancy"
-                  value={lifeExpectancy}
-                  onChange={(e) => {
-                    setLifeExpectancy(e.target.value);
-                    setError('');
-                  }}
-                  className="w-full px-4 py-2 rounded-md border border-border bg-background text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
-                  min="1"
-                  max="150"
-                  step="1"
-                />
-              </div>
+                <div className="flex justify-end space-x-2 pt-2">
+                  <button
+                    type="button"
+                    onClick={onClose}
+                    className="px-4 py-2 rounded-md bg-muted hover:bg-muted/80 transition-colors"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    className="px-4 py-2 rounded-md bg-primary hover:bg-primary/90 text-primary-foreground hover:text-primary-foreground transition-colors"
+                  >
+                    Save Changes
+                  </button>
+                </div>
+              </form>
 
-              {error && (
-                <p role="alert" className="text-red-500 text-sm">
-                  {error}
-                </p>
-              )}
-
-              <div className="flex justify-end space-x-2 pt-2">
-                <button
-                  type="button"
-                  onClick={onClose}
-                  className="px-4 py-2 rounded-md bg-muted hover:bg-muted/80 transition-colors"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="px-4 py-2 rounded-md bg-primary hover:bg-primary/90 text-primary-foreground hover:text-primary-foreground transition-colors"
-                >
-                  Save Changes
-                </button>
-              </div>
-            </form>
+              <DataBackupControls onImport={onImport} onReset={onReset} />
+            </div>
           ) : (
             <ThemeSelector />
           )}
