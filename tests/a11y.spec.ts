@@ -1,10 +1,51 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 
 import { installChromeMock, type ChromeMockOptions } from './helpers/chrome-mock';
 
 const FIXED_NOW = new Date('2026-01-01T00:00:00.000Z');
 const BIRTHDATE_JAN = '1990-01-01T00:00:00.000Z';
 const BIRTHDATE_JUN = '1990-06-15T00:00:00.000Z';
+
+async function getDialogFocusState(dialog: Locator) {
+  return dialog.evaluate((element) => {
+    const selector = [
+      'a[href]',
+      'area[href]',
+      'button:not([disabled])',
+      'input:not([disabled]):not([type="hidden"])',
+      'select:not([disabled])',
+      'textarea:not([disabled])',
+      'iframe',
+      'object',
+      'embed',
+      '[contenteditable]:not([contenteditable="false"])',
+      '[tabindex]:not([tabindex="-1"])',
+    ].join(',');
+    const focusables = Array.from(
+      element.querySelectorAll<HTMLElement>(selector),
+    ).filter((candidate) => {
+      if (candidate.hasAttribute('disabled')) return false;
+      if (candidate.getAttribute('aria-hidden') === 'true') return false;
+      if (candidate.getAttribute('tabindex') === '-1') return false;
+      if (candidate.getClientRects().length === 0) return false;
+      const style = window.getComputedStyle(candidate);
+      return style.visibility !== 'hidden' && style.display !== 'none';
+    });
+    const first = focusables[0] ?? null;
+    const last = focusables[focusables.length - 1] ?? null;
+    const active = document.activeElement;
+
+    return {
+      count: focusables.length,
+      activeIsFirst: active === first,
+      activeIsLast: active === last,
+      firstLabel:
+        first?.getAttribute('aria-label') ?? first?.textContent?.trim() ?? '',
+      lastLabel:
+        last?.getAttribute('aria-label') ?? last?.textContent?.trim() ?? '',
+    };
+  });
+}
 
 async function openApp(
   page: Page,
@@ -251,19 +292,27 @@ test('settings dialog traps focus and restores it on close and Escape', async ({
   await expect(dialog.locator('#name')).toBeFocused();
 
   const closeButton = dialog.getByRole('button', { name: 'Close settings' });
-  const saveButton = dialog.getByRole('button', { name: 'Save Changes' });
+  const initialFocusState = await getDialogFocusState(dialog);
+  expect(initialFocusState.count).toBeGreaterThan(1);
 
-  // Shift+Tab from the first focusable wraps to the last one.
+  // Shift+Tab from the first focusable wraps to the actual last focusable,
+  // wherever that happens to be in the dialog's current contents.
   await closeButton.focus();
+  await expect(closeButton).toBeFocused();
   await page.keyboard.press('Shift+Tab');
-  await expect(saveButton).toBeFocused();
+  await expect
+    .poll(async () => (await getDialogFocusState(dialog)).activeIsLast)
+    .toBe(true);
 
   // Tab from the last focusable wraps back to the first one.
   await page.keyboard.press('Tab');
+  await expect
+    .poll(async () => (await getDialogFocusState(dialog)).activeIsFirst)
+    .toBe(true);
   await expect(closeButton).toBeFocused();
 
   // Tabbing repeatedly never leaves the dialog.
-  for (let i = 0; i < 12; i += 1) {
+  for (let i = 0; i < initialFocusState.count + 2; i += 1) {
     await page.keyboard.press('Tab');
     await expect(dialog.locator(':focus')).toHaveCount(1);
   }
