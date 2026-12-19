@@ -1,5 +1,7 @@
 export type ThemeType = 'light' | 'dark';
 
+export type ThemeSchedule = 'manual' | 'auto';
+
 export interface Theme {
   id: string;
   name: string;
@@ -101,6 +103,26 @@ export const themes: Theme[] = [
       weekLived: '#859900',
       weekRemaining: '#93a1a1',
       currentYear: '#b58900',
+    },
+  },
+  {
+    id: 'light-high-contrast',
+    name: 'High Contrast',
+    type: 'light',
+    colors: {
+      background: '#000000',
+      foreground: '#ffffff',
+      primary: '#ffff00',
+      primaryForeground: '#000000',
+      secondary: '#00ffff',
+      accent: '#00ffff',
+      muted: '#222222',
+      border: '#ffffff',
+      card: '#000000',
+      cardForeground: '#ffffff',
+      weekLived: '#00ff66',
+      weekRemaining: '#66ccff',
+      currentYear: '#ffcc00',
     },
   },
   // Dark themes

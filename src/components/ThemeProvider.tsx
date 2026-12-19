@@ -7,15 +7,31 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from 'react';
 
-import { type Theme, getThemeById, themes } from '../types/theme';
+import {
+  type Theme,
+  type ThemeSchedule,
+  getThemeById,
+  themes,
+} from '../types/theme';
 import { storageGet, storageSet } from '../utils/storage';
+import {
+  getAccentForeground,
+  getScheduledThemeId,
+  normalizeAccentColor,
+  normalizeThemeSchedule,
+} from '../utils/theme';
 
 interface ThemeContextType {
   theme: Theme;
   setThemeById: (id: string) => void;
+  customAccent: string | null;
+  setCustomAccent: (accent: string | null) => void;
+  schedule: ThemeSchedule;
+  setSchedule: (schedule: ThemeSchedule) => void;
 }
 
 const ThemeContext = createContext<ThemeContextType | undefined>(undefined);
@@ -51,8 +67,8 @@ const getDefaultThemeId = (): string => {
 const isExtensionContext =
   typeof chrome !== 'undefined' && typeof chrome.storage !== 'undefined';
 
-// Apply theme to document
-const applyTheme = (theme: Theme) => {
+// Apply theme to document, optionally overriding the accent color
+const applyTheme = (theme: Theme, customAccent?: string | null) => {
   const root = document.documentElement;
 
   for (const key in theme.colors) {
@@ -60,6 +76,12 @@ const applyTheme = (theme: Theme) => {
       const value = theme.colors[key as keyof typeof theme.colors];
       root.style.setProperty(`--${key}`, value);
     }
+  }
+
+  const accent = normalizeAccentColor(customAccent);
+  if (accent) {
+    root.style.setProperty('--primary', accent);
+    root.style.setProperty('--primaryForeground', getAccentForeground(accent));
   }
 
   // Set dark/light mode
@@ -70,6 +92,14 @@ const applyTheme = (theme: Theme) => {
   }
 };
 
+const SCHEDULE_CHECK_INTERVAL_MS = 60_000;
+
+type StoredThemeSettings = {
+  themeId?: string;
+  themeSchedule?: string;
+  customAccent?: string;
+};
+
 export const ThemeProvider: React.FC<ThemeProviderProps> = ({
   children,
   defaultThemeId,
@@ -77,34 +107,120 @@ export const ThemeProvider: React.FC<ThemeProviderProps> = ({
   const [theme, setTheme] = useState<Theme>(() =>
     getThemeById(defaultThemeId || getDefaultThemeId()),
   );
+  const [customAccent, setCustomAccentState] = useState<string | null>(null);
+  const [schedule, setScheduleState] = useState<ThemeSchedule>('manual');
 
-  const setThemeById = useCallback((id: string) => {
-    const newTheme = getThemeById(id);
-    setTheme(newTheme);
+  const themeRef = useRef(theme);
+  const accentRef = useRef<string | null>(customAccent);
+  const scheduleRef = useRef<ThemeSchedule>(schedule);
+  const defaultThemeIdRef = useRef(defaultThemeId);
 
-    // Save theme preference to storage
-    if (isExtensionContext) {
-      storageSet({ themeId: id });
-    }
-
-    // Apply theme to document
-    applyTheme(newTheme);
+  const applyThemeState = useCallback((nextTheme: Theme, accent: string | null) => {
+    themeRef.current = nextTheme;
+    setTheme(nextTheme);
+    applyTheme(nextTheme, accent);
   }, []);
 
-  // Listen for system theme changes
+  // Apply theme, accent and schedule values loaded from storage
+  const applyStoredSettings = useCallback(
+    (result: StoredThemeSettings) => {
+      const loadedSchedule = normalizeThemeSchedule(result.themeSchedule);
+      const loadedAccent = normalizeAccentColor(result.customAccent);
+
+      scheduleRef.current = loadedSchedule;
+      setScheduleState(loadedSchedule);
+      accentRef.current = loadedAccent;
+      setCustomAccentState(loadedAccent);
+
+      const themeId =
+        loadedSchedule === 'auto'
+          ? getScheduledThemeId()
+          : result.themeId ||
+            defaultThemeIdRef.current ||
+            getDefaultThemeId();
+
+      applyThemeState(getThemeById(themeId), loadedAccent);
+    },
+    [applyThemeState],
+  );
+
+  const setThemeById = useCallback(
+    (id: string) => {
+      const newTheme = getThemeById(id);
+      applyThemeState(newTheme, accentRef.current);
+
+      const storageUpdate: Record<string, unknown> = { themeId: id };
+
+      // Choosing an explicit theme while auto scheduling is active switches
+      // the schedule back to manual so the choice sticks.
+      if (scheduleRef.current === 'auto') {
+        scheduleRef.current = 'manual';
+        setScheduleState('manual');
+        storageUpdate.themeSchedule = 'manual';
+      }
+
+      if (isExtensionContext) {
+        storageSet(storageUpdate);
+      }
+    },
+    [applyThemeState],
+  );
+
+  const setCustomAccent = useCallback(
+    (accent: string | null) => {
+      const normalized = normalizeAccentColor(accent);
+      accentRef.current = normalized;
+      setCustomAccentState(normalized);
+      applyTheme(themeRef.current, normalized);
+
+      if (isExtensionContext) {
+        storageSet({ customAccent: normalized });
+      }
+    },
+    [],
+  );
+
+  const setSchedule = useCallback(
+    (nextSchedule: ThemeSchedule) => {
+      const normalized = normalizeThemeSchedule(nextSchedule);
+      scheduleRef.current = normalized;
+      setScheduleState(normalized);
+
+      if (isExtensionContext) {
+        storageSet({ themeSchedule: normalized });
+      }
+
+      if (normalized === 'auto') {
+        const scheduledId = getScheduledThemeId();
+        applyThemeState(getThemeById(scheduledId), accentRef.current);
+      } else if (isExtensionContext) {
+        // Restore the manually saved theme when leaving auto mode.
+        storageGet<{ themeId?: string }>(['themeId'], (result) => {
+          if (scheduleRef.current !== 'manual') return;
+          const restoredId =
+            result.themeId || defaultThemeIdRef.current || getDefaultThemeId();
+          applyThemeState(getThemeById(restoredId), accentRef.current);
+        });
+      }
+    },
+    [applyThemeState],
+  );
+
+  // Listen for system theme changes (manual schedule, no saved theme only)
   useEffect(() => {
     const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
 
     const handleChange = () => {
-      // Only update if no theme is saved in storage
+      if (scheduleRef.current !== 'manual') return;
+
       if (isExtensionContext) {
         storageGet<{ themeId?: string }>(['themeId'], (result) => {
-          if (!result.themeId) {
-            setThemeById(getDefaultThemeId());
+          if (!result.themeId && scheduleRef.current === 'manual') {
+            applyThemeState(getThemeById(getDefaultThemeId()), accentRef.current);
           }
         });
       } else {
-        setThemeById(getDefaultThemeId());
+        applyThemeState(getThemeById(getDefaultThemeId()), accentRef.current);
       }
     };
 
@@ -125,22 +241,80 @@ export const ThemeProvider: React.FC<ThemeProviderProps> = ({
         mediaQuery.removeListener(handleChange);
       }
     };
-  }, [setThemeById]);
+  }, [applyThemeState]);
 
-  // Load theme from storage on mount
+  // Load theme, accent and schedule from storage on mount
   useEffect(() => {
     if (isExtensionContext) {
-      storageGet<{ themeId?: string }>(['themeId'], (result) => {
-        setThemeById(result.themeId || getDefaultThemeId());
-      });
+      storageGet<StoredThemeSettings>(
+        ['themeId', 'themeSchedule', 'customAccent'],
+        applyStoredSettings,
+      );
     } else {
-      setThemeById(getDefaultThemeId());
+      applyStoredSettings({});
     }
-  }, [setThemeById]);
+  }, [applyStoredSettings]);
+
+  // Reload theme settings when another feature imports a backup
+  useEffect(() => {
+    const handleThemeChanged = () => {
+      if (isExtensionContext) {
+        storageGet<StoredThemeSettings>(
+          ['themeId', 'themeSchedule', 'customAccent'],
+          applyStoredSettings,
+        );
+      } else {
+        applyStoredSettings({});
+      }
+    };
+
+    window.addEventListener('rw:theme-changed', handleThemeChanged);
+    return () => {
+      window.removeEventListener('rw:theme-changed', handleThemeChanged);
+    };
+  }, [applyStoredSettings]);
+
+  // Auto schedule: re-evaluate periodically and when the tab becomes visible
+  useEffect(() => {
+    if (schedule !== 'auto') return;
+
+    const evaluate = () => {
+      const scheduledId = getScheduledThemeId();
+      if (themeRef.current.id !== scheduledId) {
+        applyThemeState(getThemeById(scheduledId), accentRef.current);
+      }
+    };
+
+    evaluate();
+
+    const interval = window.setInterval(
+      evaluate,
+      SCHEDULE_CHECK_INTERVAL_MS,
+    );
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        evaluate();
+      }
+    };
+
+    document.addEventListener('visibilitychange', handleVisibility);
+
+    return () => {
+      window.clearInterval(interval);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
+  }, [schedule, applyThemeState]);
 
   const contextValue = useMemo(
-    () => ({ theme, setThemeById }),
-    [theme, setThemeById],
+    () => ({
+      theme,
+      setThemeById,
+      customAccent,
+      setCustomAccent,
+      schedule,
+      setSchedule,
+    }),
+    [theme, setThemeById, customAccent, setCustomAccent, schedule, setSchedule],
   );
 
   return (
