@@ -1,6 +1,6 @@
 {
   "name": "remaining-weeks",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "description": "A chrome extension to show remaining weeks in your life",
   "private": true,
   "type": "module",
