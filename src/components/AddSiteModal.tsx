@@ -4,17 +4,22 @@ import { Plus, X } from 'lucide-react';
 import type React from 'react';
 import { useEffect, useState } from 'react';
 import { Site } from '../types';
+import { areSameSite, MAX_PINNED_SITES } from '../utils/sites';
 
 interface AddSiteModalProps {
   isOpen: boolean;
   onClose: () => void;
   onAddSite: (site: Site) => void;
+  existingSites?: Site[];
+  maxSites?: number;
 }
 
 const AddSiteModal: React.FC<AddSiteModalProps> = ({
   isOpen,
   onClose,
   onAddSite,
+  existingSites = [],
+  maxSites = MAX_PINNED_SITES,
 }) => {
   const [newSiteUrl, setNewSiteUrl] = useState('');
   const [newSiteTitle, setNewSiteTitle] = useState('');
@@ -113,6 +118,18 @@ const AddSiteModal: React.FC<AddSiteModalProps> = ({
     let url = newSiteUrl.trim();
     if (!url.startsWith('http://') && !url.startsWith('https://')) {
       url = 'https://' + url;
+    }
+
+    if (existingSites.some((site) => areSameSite(site.url, url))) {
+      setUrlError('This site is already pinned.');
+      return;
+    }
+
+    if (existingSites.length >= maxSites) {
+      setUrlError(
+        `Maximum of ${maxSites} pinned sites reached. Remove a site to add another.`,
+      );
+      return;
     }
 
     try {
