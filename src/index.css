@@ -99,3 +99,9 @@
 .text-currentYear {
   color: color-mix(in srgb, var(--currentYear) 60%, var(--foreground));
 }
+
+/* Clear keyboard focus indicator using the active theme's primary color. */
+:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}

@@ -2,11 +2,12 @@
 
 import { Palette, X } from 'lucide-react';
 import type React from 'react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import DataBackupControls from './DataBackupControls';
 import LifePreview from './LifePreview';
 import ThemeSelector from './ThemeSelector';
+import { useFocusTrap } from '../hooks/useFocusTrap';
 import { type ImportedSettings } from '../utils/backup';
 import { toDateInputValue } from '../utils/life';
 
@@ -42,6 +43,9 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
   const [activeTab, setActiveTab] = useState<'general' | 'appearance'>(
     'general',
   );
+  const dialogRef = useRef<HTMLDivElement>(null);
+
+  useFocusTrap(dialogRef, isOpen);
 
   useEffect(() => {
     // Reset form when modal opens
@@ -103,6 +107,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
   return (
     <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
       <div
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby="settings-modal-title"
@@ -117,7 +122,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
             aria-label="Close settings"
             className="text-muted-foreground hover:text-foreground"
           >
-            <X size={24} />
+            <X size={24} aria-hidden="true" />
           </button>
         </div>
 
@@ -146,7 +151,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
               setError('');
             }}
           >
-            <Palette size={16} className="mr-1" /> Appearance
+            <Palette size={16} className="mr-1" aria-hidden="true" /> Appearance
           </button>
         </div>
 

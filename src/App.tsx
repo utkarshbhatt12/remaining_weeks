@@ -1,12 +1,13 @@
 'use client';
 
 import { Edit, Settings } from 'lucide-react';
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 
 import BirthdateForm from './components/BirthdateForm';
 import LifeGrid from './components/LifeGrid';
 import PinnedSites from './components/PinnedSites';
 import SettingsModal from './components/SettingsModal';
+import StatsSummary from './components/StatsSummary';
 import { ThemeProvider } from './components/ThemeProvider';
 import { useNow } from './hooks/useNow';
 import { Site } from './types';
@@ -20,6 +21,18 @@ import {
 import { storageGet, storageSet } from './utils/storage';
 
 const MAX_TOP_SITES = 8;
+
+function isEditableTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  if (target.isContentEditable) return true;
+  const tag = target.tagName;
+  return (
+    tag === 'INPUT' ||
+    tag === 'TEXTAREA' ||
+    tag === 'SELECT' ||
+    target.closest('[contenteditable="true"]') !== null
+  );
+}
 
 export default function App() {
   const [birthdate, setBirthdate] = useState<Date | null>(null);
@@ -61,6 +74,44 @@ export default function App() {
       });
     } catch (e) {
       console.error('Failed to read top sites:', e);
+    }
+  };
+
+  useEffect(() => {
+    if (!birthdate) return;
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (
+        e.defaultPrevented ||
+        e.isComposing ||
+        e.ctrlKey ||
+        e.metaKey ||
+        e.altKey
+      ) {
+        return;
+      }
+      if (isEditableTarget(e.target)) return;
+      if (document.querySelector('[role="dialog"][aria-modal="true"]')) return;
+
+      if (e.key === 's') {
+        e.preventDefault();
+        setIsSettingsOpen(true);
+      } else if (e.key === 'e') {
+        e.preventDefault();
+        setEditingSites((editing) => !editing);
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [birthdate]);
+
+  const handleSkipToGrid = (e: React.MouseEvent<HTMLAnchorElement>) => {
+    e.preventDefault();
+    const grid = document.getElementById('life-grid');
+    if (grid) {
+      grid.focus({ preventScroll: true });
+      grid.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
   };
 
@@ -245,6 +296,14 @@ export default function App() {
             </div>
           ) : (
             <div className="space-y-6">
+              <a
+                href="#life-grid"
+                onClick={handleSkipToGrid}
+                className="sr-only focus:not-sr-only focus:fixed focus:top-4 focus:left-4 focus:z-50 focus:rounded-md focus:bg-primary focus:px-3 focus:py-2 focus:text-sm focus:font-medium focus:text-primary-foreground focus:shadow-lg"
+              >
+                Skip to life grid
+              </a>
+
               <header className="flex justify-between items-center">
                 <div className="text-center flex-1">
                   <h1 className="text-2xl font-bold mb-1">Life in Weeks</h1>
@@ -257,15 +316,22 @@ export default function App() {
                 <button
                   onClick={() => setIsSettingsOpen(true)}
                   className="p-2 rounded-full hover:bg-muted transition-colors"
-                  title="Settings"
+                  title="Settings (S)"
                   aria-label="Open settings"
+                  aria-keyshortcuts="s"
                 >
                   <Settings
                     size={24}
+                    aria-hidden="true"
                     className="text-muted-foreground hover:text-foreground"
                   />
                 </button>
               </header>
+
+              <StatsSummary
+                birthDate={birthdate}
+                lifeExpectancy={lifeExpectancy}
+              />
 
               {/* Pinned Sites at the top */}
               <div>
@@ -278,10 +344,15 @@ export default function App() {
                         ? 'bg-primary text-primary-foreground'
                         : 'text-muted-foreground hover:bg-muted hover:text-foreground'
                     }`}
-                    title={editingSites ? 'Done editing' : 'Edit sites'}
-                    aria-label={editingSites ? 'Done editing sites' : 'Edit sites'}
+                    title={`${
+                      editingSites ? 'Done editing' : 'Edit sites'
+                    } (E)`}
+                    aria-label={
+                      editingSites ? 'Done editing sites' : 'Edit sites'
+                    }
+                    aria-keyshortcuts="e"
                   >
-                    <Edit size={18} />
+                    <Edit size={18} aria-hidden="true" />
                   </button>
                 </div>
                 <PinnedSites
@@ -294,7 +365,7 @@ export default function App() {
               </div>
 
               {/* LifeGrid below */}
-              <div className="mt-6">
+              <div className="mt-6" id="life-grid" tabIndex={-1}>
                 <h2 className="text-lg font-semibold mb-3">
                   Your Life in Weeks
                 </h2>
