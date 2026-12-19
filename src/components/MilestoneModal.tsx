@@ -2,8 +2,9 @@
 
 import { X } from 'lucide-react';
 import type React from 'react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
+import { useFocusTrap } from '../hooks/useFocusTrap';
 import type { Milestone } from '../types';
 import {
   DEFAULT_MILESTONE_COLOR,
@@ -33,8 +34,11 @@ const MilestoneModal: React.FC<MilestoneModalProps> = ({
   const [description, setDescription] = useState('');
   const [color, setColor] = useState(DEFAULT_MILESTONE_COLOR);
   const [errors, setErrors] = useState<{ title?: string; date?: string }>({});
+  const dialogRef = useRef<HTMLDivElement>(null);
 
   const isEditing = Boolean(initialMilestone);
+
+  useFocusTrap(dialogRef, isOpen);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -90,6 +94,7 @@ const MilestoneModal: React.FC<MilestoneModalProps> = ({
   return (
     <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
       <div
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby="milestone-modal-title"

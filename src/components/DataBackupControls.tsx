@@ -87,6 +87,9 @@ const DataBackupControls: React.FC<DataBackupControlsProps> = ({
     storageClear(() => {
       setConfirmReset(false);
       onReset();
+      // Let ThemeProvider re-read the now-empty storage and reset theme,
+      // accent, and schedule state immediately.
+      window.dispatchEvent(new Event('rw:theme-changed'));
     });
   };
 

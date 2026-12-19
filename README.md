@@ -20,6 +20,18 @@ cd dist
 zip -r dist.zip *
 ```
 
+## Features
+
+- **Life in Weeks grid** with calendar-accurate year cards, Today jump, year selector, and Weeks / Months / Years views
+- **Week tooltips & keyboard navigation**: hover or focus any week to see its dates, age, and relative time; use arrow keys, Home, and End to move around the grid
+- **Life stats**: age, percentage lived progress bar, weeks lived/remaining, and next-birthday countdown
+- **Milestones**: add, edit, and delete life events with dates, descriptions, and colors; marked on the grid
+- **Pinned sites**: Chrome top sites plus custom sites, with drag-and-drop or button reordering, duplicate prevention, site cap, and filter
+- **Settings**: export/import JSON backup, reset all data, and a live life-expectancy what-if preview
+- **Themes**: 11 themes including High Contrast, custom accent color, and auto day/night schedule
+- **Accessibility**: modal focus traps, skip link, keyboard shortcuts (`S` settings, `E` edit sites), and reduced-motion-aware scrolling
+- **Data stays local**: everything is stored in `chrome.storage.local`; no network requests
+
 ## Potential Enhancements for the Life in Weeks Extension
 
 ### Visualization Improvements
