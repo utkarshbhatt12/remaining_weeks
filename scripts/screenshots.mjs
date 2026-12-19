@@ -9,6 +9,12 @@ const outDir = path.join(root, 'screenshots', 'store');
 const PORT = 4174;
 
 fs.mkdirSync(outDir, { recursive: true });
+// Remove stale screenshots from earlier runs so only current shots remain.
+for (const file of fs.readdirSync(outDir)) {
+  if (file.endsWith('.png')) {
+    fs.rmSync(path.join(outDir, file));
+  }
+}
 
 const BIRTHDATE = '1990-01-01T00:00:00.000Z';
 const NOW = new Date('2026-01-01T00:00:00.000Z');
@@ -21,6 +27,28 @@ const TOP_SITES = [
   { url: 'https://calendar.google.com/', title: 'Calendar' },
   { url: 'https://stackoverflow.com/', title: 'Stack Overflow' },
   { url: 'https://www.notion.so/', title: 'Notion' },
+];
+const MILESTONES = [
+  {
+    id: 'milestone-japan-trip',
+    title: 'Japan Trip',
+    date: '2026-04-12',
+    description: 'Two weeks exploring Kyoto and Tokyo',
+    color: '#0ea5e9',
+  },
+  {
+    id: 'milestone-marathon',
+    title: 'Run a Marathon',
+    date: '2026-10-18',
+    description: 'First full 26.2',
+    color: '#10b981',
+  },
+  {
+    id: 'milestone-forty',
+    title: 'Turn 40',
+    date: '2030-01-01',
+    color: '#8b5cf6',
+  },
 ];
 
 // In-page shim for chrome.storage.local / chrome.topSites.
@@ -37,6 +65,10 @@ function chromeMock({ seedStorage, seedTopSites }) {
     },
     set(items, cb) {
       Object.assign(store, items);
+      setTimeout(() => cb && cb(), 0);
+    },
+    clear(cb) {
+      for (const key of Object.keys(store)) delete store[key];
       setTimeout(() => cb && cb(), 0);
     },
   };
@@ -88,29 +120,62 @@ async function withPage(storage, run) {
 const shots = [
   {
     file: '01-new-tab-light.png',
-    storage: { birthdate: BIRTHDATE, lifeExpectancy: 80, themeId: 'light-default' },
+    storage: {
+      birthdate: BIRTHDATE,
+      lifeExpectancy: 80,
+      name: 'Alex',
+      themeId: 'light-default',
+      milestones: MILESTONES,
+    },
     run: async (page) => {
       await page.waitForSelector('[data-week]');
+      // Fold the grid below the viewport for a clean overview shot; the next
+      // screenshot is dedicated to the grid itself.
+      await page.addStyleTag({ content: '#life-grid { display: none; }' });
     },
   },
   {
-    file: '02-new-tab-dark.png',
-    storage: { birthdate: BIRTHDATE, lifeExpectancy: 80, themeId: 'dark-midnight' },
+    file: '02-life-grid-dark.png',
+    storage: {
+      birthdate: BIRTHDATE,
+      lifeExpectancy: 80,
+      name: 'Alex',
+      themeId: 'dark-midnight',
+      milestones: MILESTONES,
+    },
     run: async (page) => {
       await page.waitForSelector('[data-week]');
-      await page
-        .locator('.border-currentYear')
-        .evaluate((el) => el.scrollIntoView({ block: 'center' }));
+      const currentCard = page.locator('.border-currentYear');
+      await currentCard.evaluate((el) =>
+        el.scrollIntoView({ block: 'center' }),
+      );
+      await page.waitForTimeout(200);
+      // Hover the current week to show the week details tooltip.
+      const currentWeek = page.locator('[data-week="1879"]');
+      await currentWeek.hover();
+      await page.getByRole('tooltip').waitFor();
       await page.waitForTimeout(150);
     },
   },
   {
     file: '03-theme-picker.png',
-    storage: { birthdate: BIRTHDATE, lifeExpectancy: 80, themeId: 'dark-default' },
+    storage: {
+      birthdate: BIRTHDATE,
+      lifeExpectancy: 80,
+      name: 'Alex',
+      themeId: 'dark-default',
+      milestones: MILESTONES,
+    },
     run: async (page) => {
       await page.waitForSelector('[data-week]');
       await page.getByRole('button', { name: 'Open settings' }).click();
       await page.getByRole('button', { name: 'Appearance' }).click();
+      // Keep the modal framing clean around the theme list for this shot.
+      await page.addStyleTag({
+        content:
+          '#life-grid, .space-y-5 > div:nth-of-type(2), .space-y-5 > fieldset { display: none; }',
+      });
+      await page.waitForTimeout(150);
     },
   },
   {
@@ -120,10 +185,19 @@ const shots = [
       lifeExpectancy: 80,
       name: 'Alex',
       themeId: 'light-default',
+      milestones: MILESTONES,
     },
     run: async (page) => {
       await page.waitForSelector('[data-week]');
       await page.getByRole('button', { name: 'Open settings' }).click();
+      const dialog = page.getByRole('dialog');
+      await dialog.locator('#lifeExpectancy').fill('90');
+      // Keep the modal framing clean around the form + what-if preview.
+      await page.addStyleTag({
+        content:
+          '#life-grid, [data-testid="data-management"] { display: none; }',
+      });
+      await page.waitForTimeout(150);
     },
   },
   {
