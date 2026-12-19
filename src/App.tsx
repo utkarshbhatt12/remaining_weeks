@@ -8,6 +8,7 @@ import LifeGrid from './components/LifeGrid';
 import PinnedSites from './components/PinnedSites';
 import SettingsModal from './components/SettingsModal';
 import { ThemeProvider } from './components/ThemeProvider';
+import { useNow } from './hooks/useNow';
 import { Site } from './types';
 import { ImportedSettings } from './utils/backup';
 import { getLifeStats } from './utils/life';
@@ -36,11 +37,12 @@ export default function App() {
     [...chromeSites, ...customSites],
     pinnedOrder,
   );
+  const now = useNow();
 
   const weeksRemaining = useMemo(() => {
     if (!birthdate) return 0;
-    return getLifeStats(birthdate, lifeExpectancy).weeksRemaining;
-  }, [birthdate, lifeExpectancy]);
+    return getLifeStats(birthdate, lifeExpectancy, now).weeksRemaining;
+  }, [birthdate, lifeExpectancy, now]);
 
   const loadChromeSites = (hidden: string[]) => {
     try {
