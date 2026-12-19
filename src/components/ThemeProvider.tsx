@@ -94,6 +94,12 @@ const applyTheme = (theme: Theme, customAccent?: string | null) => {
 
 const SCHEDULE_CHECK_INTERVAL_MS = 60_000;
 
+type StoredThemeSettings = {
+  themeId?: string;
+  themeSchedule?: string;
+  customAccent?: string;
+};
+
 export const ThemeProvider: React.FC<ThemeProviderProps> = ({
   children,
   defaultThemeId,
@@ -114,6 +120,29 @@ export const ThemeProvider: React.FC<ThemeProviderProps> = ({
     setTheme(nextTheme);
     applyTheme(nextTheme, accent);
   }, []);
+
+  // Apply theme, accent and schedule values loaded from storage
+  const applyStoredSettings = useCallback(
+    (result: StoredThemeSettings) => {
+      const loadedSchedule = normalizeThemeSchedule(result.themeSchedule);
+      const loadedAccent = normalizeAccentColor(result.customAccent);
+
+      scheduleRef.current = loadedSchedule;
+      setScheduleState(loadedSchedule);
+      accentRef.current = loadedAccent;
+      setCustomAccentState(loadedAccent);
+
+      const themeId =
+        loadedSchedule === 'auto'
+          ? getScheduledThemeId()
+          : result.themeId ||
+            defaultThemeIdRef.current ||
+            getDefaultThemeId();
+
+      applyThemeState(getThemeById(themeId), loadedAccent);
+    },
+    [applyThemeState],
+  );
 
   const setThemeById = useCallback(
     (id: string) => {
@@ -216,40 +245,34 @@ export const ThemeProvider: React.FC<ThemeProviderProps> = ({
 
   // Load theme, accent and schedule from storage on mount
   useEffect(() => {
-    type StoredThemeSettings = {
-      themeId?: string;
-      themeSchedule?: string;
-      customAccent?: string;
-    };
-
-    const loadSettings = (result: StoredThemeSettings) => {
-      const loadedSchedule = normalizeThemeSchedule(result.themeSchedule);
-      const loadedAccent = normalizeAccentColor(result.customAccent);
-
-      scheduleRef.current = loadedSchedule;
-      setScheduleState(loadedSchedule);
-      accentRef.current = loadedAccent;
-      setCustomAccentState(loadedAccent);
-
-      const themeId =
-        loadedSchedule === 'auto'
-          ? getScheduledThemeId()
-          : result.themeId ||
-            defaultThemeIdRef.current ||
-            getDefaultThemeId();
-
-      applyThemeState(getThemeById(themeId), loadedAccent);
-    };
-
     if (isExtensionContext) {
       storageGet<StoredThemeSettings>(
         ['themeId', 'themeSchedule', 'customAccent'],
-        loadSettings,
+        applyStoredSettings,
       );
     } else {
-      loadSettings({});
+      applyStoredSettings({});
     }
-  }, [applyThemeState]);
+  }, [applyStoredSettings]);
+
+  // Reload theme settings when another feature imports a backup
+  useEffect(() => {
+    const handleThemeChanged = () => {
+      if (isExtensionContext) {
+        storageGet<StoredThemeSettings>(
+          ['themeId', 'themeSchedule', 'customAccent'],
+          applyStoredSettings,
+        );
+      } else {
+        applyStoredSettings({});
+      }
+    };
+
+    window.addEventListener('rw:theme-changed', handleThemeChanged);
+    return () => {
+      window.removeEventListener('rw:theme-changed', handleThemeChanged);
+    };
+  }, [applyStoredSettings]);
 
   // Auto schedule: re-evaluate periodically and when the tab becomes visible
   useEffect(() => {

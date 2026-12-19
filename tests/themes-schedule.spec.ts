@@ -232,3 +232,70 @@ test('auto schedule toggle persists and picking a theme returns to manual', asyn
   expect(store.themeSchedule).toBe('manual');
   expect(store.themeId).toBe('light-sepia');
 });
+
+test('rw:theme-changed reloads theme, accent, and schedule from storage', async ({
+  page,
+}) => {
+  await openApp(
+    page,
+    {
+      storage: {
+        birthdate: BIRTHDATE_ISO,
+        themeId: 'light-default',
+      },
+    },
+    '2026-01-01T12:00:00.000Z',
+  );
+  expect((await getThemeState(page)).primary).toBe('#0f766e');
+
+  // Simulate a backup import writing new theme values, then signal the app.
+  await page.evaluate(() => {
+    const store = (
+      window as unknown as {
+        __mockStore: Record<string, unknown>;
+      }
+    ).__mockStore;
+    store.themeId = 'dark-midnight';
+    store.themeSchedule = 'manual';
+    delete store.customAccent;
+    window.dispatchEvent(new Event('rw:theme-changed'));
+  });
+
+  let state = await getThemeState(page);
+  expect(state.isDark).toBe(true);
+  expect(state.primary).toBe('#4f46e5');
+
+  // Custom accent and auto schedule imported in a second update also apply.
+  await page.evaluate(() => {
+    const store = (
+      window as unknown as {
+        __mockStore: Record<string, unknown>;
+      }
+    ).__mockStore;
+    store.customAccent = '#00ff00';
+    window.dispatchEvent(new Event('rw:theme-changed'));
+  });
+
+  state = await getThemeState(page);
+  expect(state.primary).toBe('#00ff00');
+  expect(state.isDark).toBe(true);
+
+  await page.evaluate(() => {
+    const store = (
+      window as unknown as {
+        __mockStore: Record<string, unknown>;
+      }
+    ).__mockStore;
+    store.themeSchedule = 'auto';
+    delete store.customAccent;
+    window.dispatchEvent(new Event('rw:theme-changed'));
+  });
+
+  state = await getThemeState(page);
+  // Fixed clock is 12:00 UTC, so auto schedule selects the light theme.
+  expect(state.isDark).toBe(false);
+  expect(state.primary).toBe('#0f766e');
+
+  await openAppearance(page);
+  await expect(page.getByRole('radio', { name: 'Auto (day & night)' })).toBeChecked();
+});
