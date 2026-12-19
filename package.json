@@ -13,7 +13,8 @@
     "test": "playwright test --project=mock",
     "test:extension": "playwright test --project=extension",
     "test:all": "playwright test",
-    "screenshots": "npm run build && node scripts/screenshots.mjs"
+    "screenshots": "npm run build && node scripts/screenshots.mjs",
+    "promos": "node scripts/promos.mjs"
   },
   "dependencies": {
     "class-variance-authority": "^0.7.1",
