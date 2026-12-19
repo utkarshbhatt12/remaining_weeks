@@ -89,8 +89,11 @@ test('adds a milestone, persists it after reload, and marks the grid week', asyn
 
   const markerCell = page.locator(`[data-week="${expectedWeek}"]`);
   await expect(markerCell).toHaveAttribute('data-milestone', 'true');
+  await expect(markerCell).toHaveAttribute(
+    'data-milestone-titles',
+    /Launch Day/,
+  );
   await expect(markerCell).toHaveAttribute('aria-label', /Launch Day/);
-  await expect(markerCell).toHaveAttribute('title', /Launch Day/);
   await expect(page.locator('[data-week][data-milestone]')).toHaveCount(1);
 
   await page.reload();
