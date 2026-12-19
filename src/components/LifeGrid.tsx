@@ -95,6 +95,19 @@ const formatRelative = (
 const clamp = (value: number, min: number, max: number): number =>
   Math.max(min, Math.min(max, value));
 
+const getCellIndex = (cell: HTMLElement): number | null => {
+  if (cell.dataset.week) {
+    return Number(cell.dataset.week) - 1;
+  }
+  if (cell.dataset.month) {
+    return Number(cell.dataset.month) - 1;
+  }
+  if (cell.dataset.year) {
+    return Number(cell.dataset.year) - 1;
+  }
+  return null;
+};
+
 interface LifeYearCardProps {
   card: YearCardData;
   view: TimelineView;
@@ -149,7 +162,6 @@ const LifeYearCard = memo(function LifeYearCard({
               className={`relative h-3 w-3 border border-background focus:outline-none focus:z-10 focus:ring-2 focus:ring-primary ${
                 weekData.lived ? 'bg-weekLived' : 'bg-weekRemaining'
               }`}
-              title={`Week ${weekData.week + 1} (${weekData.dateRange})`}
               data-week={weekData.week + 1}
               data-date-range={weekData.dateRange}
               data-start-date={weekData.startDate}
@@ -182,7 +194,6 @@ const LifeYearCard = memo(function LifeYearCard({
               className={`relative h-3 w-3 border border-background focus:outline-none focus:z-10 focus:ring-2 focus:ring-primary ${
                 monthData.lived ? 'bg-weekLived' : 'bg-weekRemaining'
               }`}
-              title={`Month ${monthData.month + 1} (${monthData.dateRange})`}
               data-month={monthData.month + 1}
               data-month-of-year={monthData.localIndex + 1}
               data-date-range={monthData.dateRange}
@@ -207,7 +218,6 @@ const LifeYearCard = memo(function LifeYearCard({
           className={`relative h-10 w-full max-w-[9rem] rounded-sm border border-background focus:outline-none focus:z-10 focus:ring-2 focus:ring-primary ${
             card.lived ? 'bg-weekLived' : 'bg-weekRemaining'
           }`}
-          title={`${card.label} (${card.dateRange})`}
           data-year={card.year}
           data-calendar-year={card.startYear}
           data-date-range={card.dateRange}
@@ -535,6 +545,10 @@ const LifeGrid: React.FC<LifeGridProps> = ({
       '[data-week], [data-month], [data-year]',
     );
     if (cell) {
+      const cellIndex = getCellIndex(cell);
+      if (cellIndex !== null) {
+        setActiveIndex(cellIndex);
+      }
       openPopoverForElement(cell);
     }
   };
@@ -555,20 +569,21 @@ const LifeGrid: React.FC<LifeGridProps> = ({
 
     const verticalStep =
       view === 'weeks' ? 13 : view === 'months' ? MONTHS_PER_YEAR : 1;
-    let nextIndex = activeIndex;
+    const focusedIndex = getCellIndex(cell) ?? activeIndex;
+    let nextIndex = focusedIndex;
 
     switch (event.key) {
       case 'ArrowRight':
-        nextIndex = Math.min(totalCells - 1, activeIndex + 1);
+        nextIndex = Math.min(totalCells - 1, focusedIndex + 1);
         break;
       case 'ArrowLeft':
-        nextIndex = Math.max(0, activeIndex - 1);
+        nextIndex = Math.max(0, focusedIndex - 1);
         break;
       case 'ArrowDown':
-        nextIndex = Math.min(totalCells - 1, activeIndex + verticalStep);
+        nextIndex = Math.min(totalCells - 1, focusedIndex + verticalStep);
         break;
       case 'ArrowUp':
-        nextIndex = Math.max(0, activeIndex - verticalStep);
+        nextIndex = Math.max(0, focusedIndex - verticalStep);
         break;
       case 'Home':
         nextIndex = 0;

@@ -217,6 +217,42 @@ test('roving tabindex keyboard navigation moves focus between week cells', async
   );
 });
 
+test('keyboard navigation derives position from the directly focused cell', async ({
+  page,
+}) => {
+  await openApp(page, {
+    storage: { birthdate: BIRTHDATE_ISO, lifeExpectancy: 80 },
+  });
+
+  const directCell = page.locator('[data-week="10"]');
+  await expect(directCell).toHaveAttribute('tabindex', '-1');
+  await directCell.focus();
+
+  await expect(directCell).toHaveAttribute('tabindex', '0');
+  await expect(page.locator('[data-week][tabindex="0"]')).toHaveCount(1);
+  await expect(page.getByRole('tooltip')).toContainText('Week 10 of 4160');
+
+  await page.keyboard.press('ArrowRight');
+  await expect(page.locator('[data-week="11"]')).toBeFocused();
+
+  await page.keyboard.press('ArrowLeft');
+  await expect(directCell).toBeFocused();
+});
+
+test('cells do not expose native title tooltips', async ({ page }) => {
+  await openApp(page, {
+    storage: { birthdate: BIRTHDATE_ISO, lifeExpectancy: 80 },
+  });
+
+  await expect(page.locator('[data-week][title]')).toHaveCount(0);
+
+  await page.locator('[data-view="months"]').click();
+  await expect(page.locator('[data-month][title]')).toHaveCount(0);
+
+  await page.locator('[data-view="years"]').click();
+  await expect(page.locator('[data-year][title]')).toHaveCount(0);
+});
+
 test('calendar-aware year cards follow anniversaries for mid-year birthdates', async ({
   page,
 }) => {
