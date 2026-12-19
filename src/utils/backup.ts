@@ -11,6 +11,16 @@ export interface BackupFile {
   data: Record<string, unknown>;
 }
 
+export interface Milestone {
+  id: string;
+  title: string;
+  date: string;
+  description?: string;
+  color?: string;
+}
+
+export type ThemeSchedule = 'manual' | 'auto';
+
 export interface ImportedSettings {
   /** ISO date string of the birthdate. */
   birthdate: string;
@@ -19,6 +29,10 @@ export interface ImportedSettings {
   customSites: Site[];
   hiddenTopSites: string[];
   themeId?: string;
+  pinnedOrder?: string[];
+  milestones?: Milestone[];
+  customAccent?: string | null;
+  themeSchedule?: ThemeSchedule;
 }
 
 export type BackupValidationResult =
@@ -204,6 +218,100 @@ export function validateBackup(
     themeId = data.themeId;
   }
 
+  let pinnedOrder: string[] | undefined;
+  if (data.pinnedOrder !== undefined) {
+    if (
+      !Array.isArray(data.pinnedOrder) ||
+      !data.pinnedOrder.every(
+        (url) => typeof url === 'string' && url.trim().length > 0,
+      )
+    ) {
+      return {
+        ok: false,
+        error: 'Backup field "pinnedOrder" must be a list of URLs.',
+      };
+    }
+    pinnedOrder = [...data.pinnedOrder];
+  }
+
+  let milestones: Milestone[] | undefined;
+  if (data.milestones !== undefined) {
+    if (!Array.isArray(data.milestones)) {
+      return {
+        ok: false,
+        error: 'Backup field "milestones" must be a list.',
+      };
+    }
+
+    const validatedMilestones: Milestone[] = [];
+    for (let i = 0; i < data.milestones.length; i++) {
+      const item = data.milestones[i];
+      if (
+        !isPlainObject(item) ||
+        typeof item.id !== 'string' ||
+        item.id.trim() === '' ||
+        typeof item.title !== 'string' ||
+        item.title.trim() === '' ||
+        typeof item.date !== 'string' ||
+        item.date.trim() === '' ||
+        (item.description !== undefined &&
+          typeof item.description !== 'string') ||
+        (item.color !== undefined && typeof item.color !== 'string')
+      ) {
+        return {
+          ok: false,
+          error: `Backup field "milestones" contains an invalid milestone at position ${
+            i + 1
+          }.`,
+        };
+      }
+
+      const milestone: Milestone = {
+        id: item.id,
+        title: item.title,
+        date: item.date,
+      };
+      if (item.description !== undefined) {
+        milestone.description = item.description;
+      }
+      if (item.color !== undefined) {
+        milestone.color = item.color;
+      }
+      validatedMilestones.push(milestone);
+    }
+    milestones = validatedMilestones;
+  }
+
+  let customAccent: string | null | undefined;
+  if (data.customAccent !== undefined) {
+    if (data.customAccent === null) {
+      customAccent = null;
+    } else if (
+      typeof data.customAccent !== 'string' ||
+      !/^#[0-9a-fA-F]{6}$/.test(data.customAccent)
+    ) {
+      return {
+        ok: false,
+        error:
+          'Backup field "customAccent" must be a hex color like #rrggbb or null.',
+      };
+    } else {
+      customAccent = data.customAccent;
+    }
+  }
+
+  let themeSchedule: ThemeSchedule | undefined;
+  if (data.themeSchedule !== undefined) {
+    if (data.themeSchedule !== 'manual' && data.themeSchedule !== 'auto') {
+      return {
+        ok: false,
+        error:
+          'Backup field "themeSchedule" must be either "manual" or "auto".',
+      };
+    }
+    themeSchedule = data.themeSchedule;
+  }
+
   return {
     ok: true,
     data: {
@@ -213,6 +321,10 @@ export function validateBackup(
       customSites,
       hiddenTopSites,
       ...(themeId !== undefined ? { themeId } : {}),
+      ...(pinnedOrder !== undefined ? { pinnedOrder } : {}),
+      ...(milestones !== undefined ? { milestones } : {}),
+      ...(customAccent !== undefined ? { customAccent } : {}),
+      ...(themeSchedule !== undefined ? { themeSchedule } : {}),
     },
   };
 }

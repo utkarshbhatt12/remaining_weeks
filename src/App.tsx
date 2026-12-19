@@ -157,6 +157,18 @@ export default function App() {
     if (data.themeId !== undefined) {
       updates.themeId = data.themeId;
     }
+    if (data.pinnedOrder !== undefined) {
+      updates.pinnedOrder = data.pinnedOrder;
+    }
+    if (data.milestones !== undefined) {
+      updates.milestones = data.milestones;
+    }
+    if (data.customAccent !== undefined) {
+      updates.customAccent = data.customAccent;
+    }
+    if (data.themeSchedule !== undefined) {
+      updates.themeSchedule = data.themeSchedule;
+    }
 
     storageSet(updates, () => {
       // ThemeProvider listens for this and re-applies the stored theme.

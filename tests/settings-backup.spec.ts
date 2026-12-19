@@ -13,6 +13,16 @@ interface MockStore {
   themeId?: string;
   customSites?: Array<{ url: string; title: string }>;
   hiddenTopSites?: string[];
+  pinnedOrder?: string[];
+  milestones?: Array<{
+    id: string;
+    title: string;
+    date: string;
+    description?: string;
+    color?: string;
+  }>;
+  customAccent?: string | null;
+  themeSchedule?: string;
 }
 
 async function getStore(page: Page): Promise<MockStore> {
@@ -202,6 +212,150 @@ test('invalid backup files show an error and keep existing state intact', async 
   });
   await expect(page.getByText(/Hey, Old/)).toBeVisible();
   await expect(page.locator('[data-week]')).toHaveCount(80 * 52);
+});
+
+test('importing a valid backup preserves optional feature settings', async ({
+  page,
+}) => {
+  await openApp(page, {
+    storage: {
+      birthdate: BIRTHDATE_ISO,
+      name: 'Old',
+      lifeExpectancy: 80,
+    },
+  });
+
+  await page.getByRole('button', { name: 'Open settings' }).click();
+
+  const milestones = [
+    {
+      id: 'launch',
+      title: 'Launch day',
+      date: '2026-06-01',
+      description: 'Ship the new tab',
+      color: '#ffafcc',
+    },
+    { id: 'trip', title: 'Big trip', date: '2026-09-15' },
+  ];
+  const pinnedOrder = [
+    'https://news.ycombinator.com/',
+    'https://github.com/',
+  ];
+
+  await uploadBackup(
+    page,
+    JSON.stringify(
+      makeBackup({
+        birthdate: BIRTHDATE_ISO,
+        name: 'Ada',
+        lifeExpectancy: 80,
+        pinnedOrder,
+        milestones,
+        customAccent: '#12ab34',
+        themeSchedule: 'auto',
+      }),
+    ),
+  );
+  await expect(page.getByText('Data imported successfully.')).toBeVisible();
+  await expect
+    .poll(async () => getStore(page))
+    .toMatchObject({
+      pinnedOrder,
+      milestones,
+      customAccent: '#12ab34',
+      themeSchedule: 'auto',
+    });
+
+  await uploadBackup(
+    page,
+    JSON.stringify(
+      makeBackup({
+        birthdate: BIRTHDATE_ISO,
+        name: 'Ada',
+        lifeExpectancy: 80,
+        pinnedOrder: [],
+        milestones: [],
+        customAccent: null,
+        themeSchedule: 'manual',
+      }),
+    ),
+  );
+  await expect
+    .poll(async () => getStore(page))
+    .toMatchObject({
+      pinnedOrder: [],
+      milestones: [],
+      customAccent: null,
+      themeSchedule: 'manual',
+    });
+});
+
+test('malformed optional feature settings are rejected without changing state', async ({
+  page,
+}) => {
+  await openApp(page, {
+    storage: {
+      birthdate: BIRTHDATE_ISO,
+      name: 'Old',
+      lifeExpectancy: 80,
+    },
+  });
+
+  await page.getByRole('button', { name: 'Open settings' }).click();
+  const dialog = page.getByRole('dialog');
+
+  const invalidBackups: Array<{ data: Record<string, unknown>; error: RegExp }> =
+    [
+      { data: { pinnedOrder: 'https://example.com/' }, error: /pinnedOrder/i },
+      { data: { pinnedOrder: ['https://example.com/', 42] }, error: /pinnedOrder/i },
+      { data: { milestones: 'not-a-list' }, error: /milestones/i },
+      {
+        data: {
+          milestones: [{ id: 'm1', title: 'Missing date' }],
+        },
+        error: /milestones/i,
+      },
+      {
+        data: {
+          milestones: [
+            { id: 'm1', title: 'Bad description', date: '2026-01-01', description: 9 },
+          ],
+        },
+        error: /milestones/i,
+      },
+      { data: { customAccent: 'red' }, error: /customAccent/i },
+      { data: { customAccent: '#12345' }, error: /customAccent/i },
+      { data: { customAccent: 123 }, error: /customAccent/i },
+      { data: { themeSchedule: 'sometimes' }, error: /themeSchedule/i },
+      { data: { themeSchedule: true }, error: /themeSchedule/i },
+    ];
+
+  for (const invalid of invalidBackups) {
+    await uploadBackup(
+      page,
+      JSON.stringify(
+        makeBackup({
+          birthdate: BIRTHDATE_ISO,
+          name: 'Should Not Apply',
+          lifeExpectancy: 90,
+          ...invalid.data,
+        }),
+      ),
+    );
+    await expect(dialog.getByRole('alert')).toContainText(invalid.error);
+  }
+
+  const store = await getStore(page);
+  expect(store).toMatchObject({
+    birthdate: BIRTHDATE_ISO,
+    name: 'Old',
+    lifeExpectancy: 80,
+  });
+  expect(store.pinnedOrder).toBeUndefined();
+  expect(store.milestones).toBeUndefined();
+  expect(store.customAccent).toBeUndefined();
+  expect(store.themeSchedule).toBeUndefined();
+  await expect(page.getByText(/Hey, Old/)).toBeVisible();
 });
 
 test('reset all data requires two-step confirmation, clears storage, and returns to onboarding', async ({
