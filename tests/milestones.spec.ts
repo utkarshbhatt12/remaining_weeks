@@ -250,3 +250,61 @@ test('shows a validation error for an empty title and resets after cancel', asyn
   await expect(dialog.getByLabel(/Description/)).toHaveValue('');
   await expect(dialog.getByRole('alert')).toHaveCount(0);
 });
+
+test('relative date labels refresh at midnight and after returning to the tab', async ({
+  page,
+}) => {
+  await installChromeMock(page, {
+    storage: {
+      birthdate: BIRTHDATE_ISO,
+      lifeExpectancy: 80,
+      milestones: [
+        {
+          id: 'm1',
+          title: 'New Year Day',
+          date: '2026-01-01',
+          color: '#4fa0b8',
+        },
+        {
+          id: 'm2',
+          title: 'Next Day',
+          date: '2026-01-02',
+          color: '#0ea5e9',
+        },
+      ],
+    },
+  });
+  await page.clock.install({
+    time: new Date('2026-01-01T23:59:50.000Z'),
+  });
+  await page.goto('/index.html');
+
+  const todayCard = page.locator('[data-milestone-card="m1"]');
+  const nextDayCard = page.locator('[data-milestone-card="m2"]');
+
+  await expect(todayCard).toContainText('Today');
+  await expect(nextDayCard).toContainText('in 1 day');
+
+  // The local-midnight timer refreshes labels without a reload.
+  await page.clock.runFor(15_000);
+  await expect(todayCard).toContainText('1 day ago');
+  await expect(todayCard).toContainText('Past');
+  await expect(nextDayCard).toContainText('Today');
+  await expect(nextDayCard).toContainText('Upcoming');
+
+  // Returning to a tab whose clock crossed midnight also refreshes labels.
+  await page.clock.setSystemTime(new Date('2026-01-03T12:00:00.000Z'));
+  await page.evaluate(() => {
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  await expect(todayCard).toContainText('2 days ago');
+  await expect(nextDayCard).toContainText('1 day ago');
+
+  // Focusing the window after another day passes refreshes them too.
+  await page.clock.setSystemTime(new Date('2026-01-04T12:00:00.000Z'));
+  await page.evaluate(() => {
+    window.dispatchEvent(new Event('focus'));
+  });
+  await expect(todayCard).toContainText('3 days ago');
+  await expect(nextDayCard).toContainText('2 days ago');
+});

@@ -5,6 +5,7 @@ import type React from 'react';
 import { useMemo, useState } from 'react';
 
 import MilestoneModal from './MilestoneModal';
+import { useToday } from '../hooks/useToday';
 import type { Milestone } from '../types';
 import {
   type MilestoneDraft,
@@ -34,7 +35,7 @@ const Milestones: React.FC<MilestonesProps> = ({
   const [editingMilestone, setEditingMilestone] = useState<Milestone | null>(
     null,
   );
-  const [now] = useState(() => new Date());
+  const now = useToday();
 
   const sortedMilestones = useMemo(
     () => [...milestones].sort(compareMilestonesByDate),
