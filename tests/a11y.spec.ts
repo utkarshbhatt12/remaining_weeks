@@ -124,6 +124,119 @@ test('stats summary updates live when settings change', async ({ page }) => {
   ).toHaveAttribute('aria-valuenow', '40');
 });
 
+test('stats summary refreshes at local midnight when the day changes', async ({
+  page,
+}) => {
+  await installChromeMock(page, {
+    storage: {
+      birthdate: '1990-01-02T00:00:00.000Z',
+      lifeExpectancy: 80,
+    },
+  });
+  await page.clock.install({ time: new Date('2026-01-01T23:59:00.000Z') });
+  await page.goto('/index.html');
+  await page.clock.runFor(1000);
+
+  const stats = page.getByTestId('stats-summary');
+  await expect(stats.getByTestId('stats-age')).toHaveText('35 years, 11 months');
+  await expect(stats.getByTestId('next-birthday-date')).toHaveText(
+    'January 2, 2026',
+  );
+  await expect(stats.getByTestId('next-birthday-days')).toHaveText(
+    '1 day away',
+  );
+
+  await page.clock.fastForward(120_000);
+
+  await expect(stats.getByTestId('stats-age')).toHaveText('36 years, 0 months');
+  await expect(stats.getByTestId('next-birthday-date')).toHaveText(
+    'January 2, 2026',
+  );
+  await expect(stats.getByTestId('next-birthday-days')).toHaveText(
+    '0 days away',
+  );
+  await expect(stats.getByTestId('next-birthday-today')).toHaveText('Today');
+});
+
+test('stats summary refreshes on focus and visibilitychange after the day changes', async ({
+  page,
+}) => {
+  await installChromeMock(page, {
+    storage: {
+      birthdate: '1990-01-02T00:00:00.000Z',
+      lifeExpectancy: 80,
+    },
+  });
+  await page.clock.install({ time: new Date('2026-01-01T12:00:00.000Z') });
+  await page.goto('/index.html');
+  await page.clock.runFor(1000);
+
+  const stats = page.getByTestId('stats-summary');
+  await expect(stats.getByTestId('stats-age')).toHaveText('35 years, 11 months');
+
+  // Change the day without firing timers, then simulate window focus.
+  await page.clock.setSystemTime(new Date('2026-01-02T12:00:00.000Z'));
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await expect(stats.getByTestId('stats-age')).toHaveText('36 years, 0 months');
+  await expect(stats.getByTestId('next-birthday-today')).toHaveText('Today');
+
+  // Change the day again and simulate the tab becoming visible.
+  await page.clock.setSystemTime(new Date('2026-01-03T12:00:00.000Z'));
+  await page.evaluate(() =>
+    document.dispatchEvent(new Event('visibilitychange')),
+  );
+  await expect(stats.getByTestId('next-birthday-days')).toHaveText(
+    '364 days away',
+  );
+});
+
+test('leap-day birthday age matches the Feb 28 fallback in non-leap years', async ({
+  page,
+}) => {
+  await openApp(
+    page,
+    {
+      storage: {
+        birthdate: '2000-02-29T00:00:00.000Z',
+        lifeExpectancy: 80,
+      },
+    },
+    new Date('2025-02-28T12:00:00.000Z'),
+  );
+
+  const stats = page.getByTestId('stats-summary');
+  await expect(stats.getByTestId('stats-age')).toHaveText('25 years, 0 months');
+  await expect(stats.getByTestId('next-birthday-date')).toHaveText(
+    'February 28, 2025',
+  );
+  await expect(stats.getByTestId('next-birthday-days')).toHaveText(
+    '0 days away',
+  );
+  await expect(stats.getByTestId('next-birthday-today')).toHaveText('Today');
+});
+
+test('leap-day birthday age rolls over on Mar 28 after the Feb 28 fallback', async ({
+  page,
+}) => {
+  await openApp(
+    page,
+    {
+      storage: {
+        birthdate: '2000-02-29T00:00:00.000Z',
+        lifeExpectancy: 80,
+      },
+    },
+    new Date('2025-03-27T12:00:00.000Z'),
+  );
+
+  const stats = page.getByTestId('stats-summary');
+  await expect(stats.getByTestId('stats-age')).toHaveText('25 years, 0 months');
+
+  await page.clock.setSystemTime(new Date('2025-03-28T12:00:00.000Z'));
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await expect(stats.getByTestId('stats-age')).toHaveText('25 years, 1 month');
+});
+
 test('settings dialog traps focus and restores it on close and Escape', async ({
   page,
 }) => {

@@ -1,6 +1,7 @@
 'use client';
 
 import type React from 'react';
+import { useEffect, useState } from 'react';
 
 import { getLifeStats, toDateInputValue } from '../utils/life';
 
@@ -74,23 +75,22 @@ export function getNextBirthdayInfo(
 }
 
 function getAge(birthDate: Date, now: Date): { years: number; months: number } {
-  let years = now.getFullYear() - birthDate.getFullYear();
-  let months = now.getMonth() - birthDate.getMonth();
+  // Match the birthday fallback used by the countdown so leap-day birthdays
+  // count Feb 28 as their birthday in non-leap years.
+  const effectiveBirthDate = birthdayInYear(birthDate, now.getFullYear());
+  const totalMonths =
+    (now.getFullYear() - birthDate.getFullYear()) * 12 +
+    (now.getMonth() - birthDate.getMonth()) -
+    (now.getDate() < effectiveBirthDate.getDate() ? 1 : 0);
 
-  if (now.getDate() < birthDate.getDate()) {
-    months -= 1;
-  }
-
-  if (months < 0) {
-    years -= 1;
-    months += 12;
-  }
-
-  if (years < 0) {
+  if (totalMonths < 0) {
     return { years: 0, months: 0 };
   }
 
-  return { years, months };
+  return {
+    years: Math.floor(totalMonths / 12),
+    months: totalMonths % 12,
+  };
 }
 
 function pluralize(count: number, singular: string, plural: string): string {
@@ -101,7 +101,56 @@ const StatsSummary: React.FC<StatsSummaryProps> = ({
   birthDate,
   lifeExpectancy,
 }) => {
-  const now = new Date();
+  const [now, setNow] = useState(() => new Date());
+
+  useEffect(() => {
+    let midnightTimer: ReturnType<typeof setTimeout>;
+
+    const scheduleMidnightRefresh = () => {
+      const current = new Date();
+      const nextMidnight = new Date(
+        current.getFullYear(),
+        current.getMonth(),
+        current.getDate() + 1,
+      );
+      const delay = Math.max(
+        50,
+        nextMidnight.getTime() - current.getTime() + 50,
+      );
+      midnightTimer = setTimeout(() => {
+        setNow(new Date());
+        scheduleMidnightRefresh();
+      }, delay);
+    };
+
+    const refreshIfDayChanged = () => {
+      setNow((previous) => {
+        const current = new Date();
+        const sameDay =
+          previous.getFullYear() === current.getFullYear() &&
+          previous.getMonth() === current.getMonth() &&
+          previous.getDate() === current.getDate();
+        return sameDay ? previous : current;
+      });
+    };
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        refreshIfDayChanged();
+      }
+    };
+
+    scheduleMidnightRefresh();
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    window.addEventListener('focus', refreshIfDayChanged);
+
+    return () => {
+      clearTimeout(midnightTimer);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      window.removeEventListener('focus', refreshIfDayChanged);
+    };
+  }, []);
+
   const stats = getLifeStats(birthDate, lifeExpectancy, now);
 
   const { years, months } = getAge(birthDate, now);
