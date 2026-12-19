@@ -1,18 +1,20 @@
 'use client';
 
 import { Edit, Settings } from 'lucide-react';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 
 import BirthdateForm from './components/BirthdateForm';
 import LifeGrid from './components/LifeGrid';
+import Milestones from './components/Milestones';
 import PinnedSites from './components/PinnedSites';
 import SettingsModal from './components/SettingsModal';
 import StatsSummary from './components/StatsSummary';
 import { ThemeProvider } from './components/ThemeProvider';
 import { useNow } from './hooks/useNow';
-import { Site } from './types';
+import { Milestone, Site } from './types';
 import { ImportedSettings } from './utils/backup';
 import { getLifeStats } from './utils/life';
+import { sanitizeMilestones } from './utils/milestones';
 import {
   applySiteOrder,
   MAX_PINNED_SITES,
@@ -42,6 +44,7 @@ export default function App() {
   const [customSites, setCustomSites] = useState<Site[]>([]);
   const [hiddenTopSites, setHiddenTopSites] = useState<string[]>([]);
   const [pinnedOrder, setPinnedOrder] = useState<string[]>([]);
+  const [milestones, setMilestones] = useState<Milestone[]>([]);
   const [loading, setLoading] = useState(true);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [editingSites, setEditingSites] = useState(false);
@@ -123,6 +126,7 @@ export default function App() {
       lifeExpectancy?: number;
       hiddenTopSites?: string[];
       pinnedOrder?: string[];
+      milestones?: Milestone[];
     }>(
       [
         'birthdate',
@@ -131,6 +135,7 @@ export default function App() {
         'lifeExpectancy',
         'hiddenTopSites',
         'pinnedOrder',
+        'milestones',
       ],
       (result) => {
         if (result.birthdate) {
@@ -144,6 +149,9 @@ export default function App() {
         }
         if (result.lifeExpectancy) {
           setLifeExpectancy(result.lifeExpectancy);
+        }
+        if (result.milestones) {
+          setMilestones(sanitizeMilestones(result.milestones));
         }
 
         const hidden = result.hiddenTopSites ?? [];
@@ -235,6 +243,9 @@ export default function App() {
     setCustomSites(data.customSites);
     setHiddenTopSites(data.hiddenTopSites);
     setPinnedOrder(data.pinnedOrder ?? []);
+    setMilestones(
+      data.milestones ? sanitizeMilestones(data.milestones) : [],
+    );
     loadChromeSites(data.hiddenTopSites);
 
     const updates: Record<string, unknown> = {
@@ -274,8 +285,31 @@ export default function App() {
     setCustomSites([]);
     setHiddenTopSites([]);
     setPinnedOrder([]);
+    setMilestones([]);
     setEditingSites(false);
     setIsSettingsOpen(false);
+  };
+
+  const handleAddMilestone = (milestone: Milestone) => {
+    const updatedMilestones = [...milestones, milestone];
+    setMilestones(updatedMilestones);
+    storageSet({ milestones: updatedMilestones });
+  };
+
+  const handleUpdateMilestone = (updatedMilestone: Milestone) => {
+    const updatedMilestones = milestones.map((milestone) =>
+      milestone.id === updatedMilestone.id ? updatedMilestone : milestone,
+    );
+    setMilestones(updatedMilestones);
+    storageSet({ milestones: updatedMilestones });
+  };
+
+  const handleDeleteMilestone = (id: string) => {
+    const updatedMilestones = milestones.filter(
+      (milestone) => milestone.id !== id,
+    );
+    setMilestones(updatedMilestones);
+    storageSet({ milestones: updatedMilestones });
   };
 
   if (loading) {
@@ -364,6 +398,14 @@ export default function App() {
                 />
               </div>
 
+              {/* Milestones */}
+              <Milestones
+                milestones={milestones}
+                onAdd={handleAddMilestone}
+                onUpdate={handleUpdateMilestone}
+                onDelete={handleDeleteMilestone}
+              />
+
               {/* LifeGrid below */}
               <div className="mt-6" id="life-grid" tabIndex={-1}>
                 <h2 className="text-lg font-semibold mb-3">
@@ -372,6 +414,7 @@ export default function App() {
                 <LifeGrid
                   birthDate={birthdate}
                   lifeExpectancy={lifeExpectancy}
+                  milestones={milestones}
                 />
               </div>
 

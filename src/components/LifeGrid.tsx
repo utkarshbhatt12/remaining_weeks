@@ -4,7 +4,13 @@ import type React from 'react';
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
 
 import { useNow } from '../hooks/useNow';
-import { addDays, getLifeStats, toDateInputValue, WEEKS_PER_YEAR } from '../utils/life';
+import type { Milestone } from '../types';
+import {
+  addDays,
+  getLifeStats,
+  toDateInputValue,
+  WEEKS_PER_YEAR,
+} from '../utils/life';
 import {
   addMonthsClamped,
   completedMonths,
@@ -13,10 +19,15 @@ import {
   getCalendarDays,
   MONTHS_PER_YEAR,
 } from '../utils/lifeCalendar';
+import {
+  getMilestoneWeekIndex,
+  normalizeMilestoneColor,
+} from '../utils/milestones';
 
 interface LifeGridProps {
   birthDate: Date;
   lifeExpectancy?: number;
+  milestones?: Milestone[];
 }
 
 type TimelineView = 'weeks' | 'months' | 'years';
@@ -113,6 +124,7 @@ interface LifeYearCardProps {
   view: TimelineView;
   activeLocalIndex: number;
   isHighlighted: boolean;
+  milestonesByWeek: Map<number, Milestone[]>;
 }
 
 const LifeYearCard = memo(function LifeYearCard({
@@ -120,6 +132,7 @@ const LifeYearCard = memo(function LifeYearCard({
   view,
   activeLocalIndex,
   isHighlighted,
+  milestonesByWeek,
 }: LifeYearCardProps) {
   return (
     <div
@@ -152,27 +165,63 @@ const LifeYearCard = memo(function LifeYearCard({
             gridTemplateRows: 'repeat(4, 1fr)',
           }}
         >
-          {card.weeks.map((weekData) => (
-            <div
-              key={weekData.week}
-              role="img"
-              aria-label={`Week ${weekData.week + 1}, ${
-                weekData.lived ? 'lived' : 'remaining'
-              } (${weekData.dateRange})`}
-              className={`relative h-3 w-3 border border-background focus:outline-none focus:z-10 focus:ring-2 focus:ring-primary ${
-                weekData.lived ? 'bg-weekLived' : 'bg-weekRemaining'
-              }`}
-              data-week={weekData.week + 1}
-              data-date-range={weekData.dateRange}
-              data-start-date={weekData.startDate}
-              data-end-date={weekData.endDate}
-              data-age={card.age}
-              data-lived={weekData.lived ? 'true' : 'false'}
-              tabIndex={
-                weekData.localIndex === activeLocalIndex ? 0 : -1
-              }
-            />
-          ))}
+          {card.weeks.map((weekData) => {
+            const weekMilestones =
+              milestonesByWeek.get(weekData.week) ?? [];
+            const milestoneTitles = weekMilestones
+              .map((milestone) => milestone.title)
+              .join(', ');
+            const milestoneSuffix = milestoneTitles
+              ? `, milestones: ${milestoneTitles}`
+              : '';
+            const firstColor = weekMilestones.length
+              ? normalizeMilestoneColor(weekMilestones[0].color)
+              : undefined;
+            return (
+              <div
+                key={weekData.week}
+                role="img"
+                aria-label={`Week ${weekData.week + 1}, ${
+                  weekData.lived ? 'lived' : 'remaining'
+                } (${weekData.dateRange})${milestoneSuffix}`}
+                className={`relative h-3 w-3 border border-background focus:outline-none focus:z-10 focus:ring-2 focus:ring-primary ${
+                  weekData.lived ? 'bg-weekLived' : 'bg-weekRemaining'
+                }`}
+                data-week={weekData.week + 1}
+                data-date-range={weekData.dateRange}
+                data-start-date={weekData.startDate}
+                data-end-date={weekData.endDate}
+                data-age={card.age}
+                data-lived={weekData.lived ? 'true' : 'false'}
+                data-milestone={
+                  weekMilestones.length > 0 ? 'true' : undefined
+                }
+                data-milestone-ids={
+                  weekMilestones.length > 0
+                    ? weekMilestones.map((m) => m.id).join(' ')
+                    : undefined
+                }
+                data-milestone-titles={
+                  weekMilestones.length > 0 ? milestoneTitles : undefined
+                }
+                tabIndex={
+                  weekData.localIndex === activeLocalIndex ? 0 : -1
+                }
+              >
+                {weekMilestones.length > 0 && (
+                  <span
+                    className="pointer-events-none absolute inset-0 flex items-center justify-center"
+                    aria-hidden="true"
+                  >
+                    <span
+                      className="block h-1.5 w-1.5 rounded-full ring-1 ring-background"
+                      style={{ backgroundColor: firstColor }}
+                    />
+                  </span>
+                )}
+              </div>
+            );
+          })}
         </div>
       )}
 
@@ -235,6 +284,7 @@ const LifeYearCard = memo(function LifeYearCard({
 const LifeGrid: React.FC<LifeGridProps> = ({
   birthDate,
   lifeExpectancy = 80,
+  milestones = [],
 }) => {
   const now = useNow();
   const containerRef = useRef<HTMLDivElement>(null);
@@ -341,6 +391,27 @@ const LifeGrid: React.FC<LifeGridProps> = ({
   }, [birthDate, lifeExpectancy, now, weeksLived]);
 
   const totalWeeks = years.length * WEEKS_PER_YEAR;
+
+  const milestonesByWeek = useMemo(() => {
+    const map = new Map<number, Milestone[]>();
+    if (!milestones.length) return map;
+    for (const milestone of milestones) {
+      const weekIndex = getMilestoneWeekIndex(
+        milestone,
+        birthDate,
+        totalWeeks,
+      );
+      if (weekIndex === null) continue;
+      const existing = map.get(weekIndex);
+      if (existing) {
+        existing.push(milestone);
+      } else {
+        map.set(weekIndex, [milestone]);
+      }
+    }
+    return map;
+  }, [milestones, birthDate, totalWeeks]);
+
   const totalMonths = years.length * MONTHS_PER_YEAR;
   const totalCells =
     view === 'weeks'
@@ -719,6 +790,7 @@ const LifeGrid: React.FC<LifeGridProps> = ({
                 view={view}
                 activeLocalIndex={activeLocalIndex}
                 isHighlighted={highlightedYear === yearData.startYear}
+                milestonesByWeek={milestonesByWeek}
               />
             );
           })}

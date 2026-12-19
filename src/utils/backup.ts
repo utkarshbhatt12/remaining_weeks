@@ -1,4 +1,5 @@
-import { Site } from '../types';
+import { type Milestone, Site } from '../types';
+import type { ThemeSchedule } from '../types/theme';
 import { toDateInputValue } from './life';
 
 export const BACKUP_APP = 'remaining-weeks';
@@ -10,16 +11,6 @@ export interface BackupFile {
   exportedAt: string;
   data: Record<string, unknown>;
 }
-
-export interface Milestone {
-  id: string;
-  title: string;
-  date: string;
-  description?: string;
-  color?: string;
-}
-
-export type ThemeSchedule = 'manual' | 'auto';
 
 export interface ImportedSettings {
   /** ISO date string of the birthdate. */
